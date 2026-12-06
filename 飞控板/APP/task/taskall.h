@@ -4,8 +4,10 @@
 #include "semphr.h"
 #include <stdarg.h>
 #include <string.h>
+#include "tim.h"
 #include "IP53505.h"
 #include "LED.h"
+#include "motor.h"
 //Á¬½Ó×´Ì¬
 typedef enum
 {

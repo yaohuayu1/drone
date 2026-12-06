@@ -336,7 +336,7 @@
               <MiscControls></MiscControls>
               <Define>USE_HAL_DRIVER,STM32F103xB</Define>
               <Undefine></Undefine>
-              <IncludePath>..\..\CMSIS\Device\ST\STM32F1xx\Include;..\..\CMSIS\Include;..\..\APP;..\..\APP\FreeRTOS\include;..\..\APP\FreeRTOS\portable\RVDS\ARM_CM3;..\..\Drives\SYSTEM\delay;..\..\Drives\SYSTEM\sys;..\..\Drives\SYSTEM\sys1;..\..\Drives\SYSTEM\uart1;..\..\Drives\STM32HAL\STM32F1xx_HAL_Driver\Inc;..\..\APP\BSP\LED;..\..\frameWork;..\..\APP\BSP\IP53505;..\..\APP\task;..\..\frameWork\GPIO</IncludePath>
+              <IncludePath>..\..\CMSIS\Device\ST\STM32F1xx\Include;..\..\CMSIS\Include;..\..\APP;..\..\APP\FreeRTOS\include;..\..\APP\FreeRTOS\portable\RVDS\ARM_CM3;..\..\Drives\SYSTEM\delay;..\..\Drives\SYSTEM\sys;..\..\Drives\SYSTEM\sys1;..\..\Drives\SYSTEM\uart1;..\..\Drives\STM32HAL\STM32F1xx_HAL_Driver\Inc;..\..\APP\BSP\LED;..\..\frameWork;..\..\APP\BSP\IP53505;..\..\APP\task;..\..\frameWork\GPIO;..\..\APP\BSP\Motor;..\..\frameWork\TIM</IncludePath>
             </VariousControls>
           </Cads>
           <Aads>
@@ -602,6 +602,36 @@
               <FileName>gpiopin.h</FileName>
               <FileType>5</FileType>
               <FilePath>..\..\frameWork\GPIO\gpiopin.h</FilePath>
+            </File>
+          </Files>
+        </Group>
+        <Group>
+          <GroupName>TIM</GroupName>
+          <Files>
+            <File>
+              <FileName>tim.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\frameWork\TIM\tim.c</FilePath>
+            </File>
+            <File>
+              <FileName>tim.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\..\frameWork\TIM\tim.h</FilePath>
+            </File>
+          </Files>
+        </Group>
+        <Group>
+          <GroupName>app/motor</GroupName>
+          <Files>
+            <File>
+              <FileName>motor.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\APP\BSP\Motor\motor.c</FilePath>
+            </File>
+            <File>
+              <FileName>motor.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\..\APP\BSP\Motor\motor.h</FilePath>
             </File>
           </Files>
         </Group>
