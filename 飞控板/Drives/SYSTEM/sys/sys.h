@@ -5,6 +5,7 @@
 #include "framework.h"
 #include "FreeRTOS.h"
 #include "task.h"
+#include "taskall.h"
 #include "queue.h"
 
 extern void stm32_clock_init(uint32_t plln);

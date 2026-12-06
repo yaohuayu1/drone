@@ -1,7 +1,7 @@
-#include "gpio.h"
+#include "gpiopin.h"
 
 
-void IP53505_gpio_init(uint16_t pin, uint8_t mode)
+void gpio_init(GPIO_TypeDef *GPIOx,uint16_t pin, uint8_t mode)
 {
   GPIO_InitTypeDef GPIO_InitStruct = {0};
 
@@ -18,6 +18,6 @@ void IP53505_gpio_init(uint16_t pin, uint8_t mode)
   GPIO_InitStruct.Mode = mode;
   GPIO_InitStruct.Pull = GPIO_NOPULL;
   GPIO_InitStruct.Speed = GPIO_SPEED_FREQ_LOW;
-  HAL_GPIO_Init(GPIOB, &GPIO_InitStruct);
+  HAL_GPIO_Init(GPIOx, &GPIO_InitStruct);
 
 }

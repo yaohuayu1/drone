@@ -6,11 +6,13 @@ extern void creat_task_start(void);
 extern void cslock_init(void);
 int main(void)
 {
-    cslock_init();
+   
     HAL_Init();
     HAL_SuspendTick();
     stm32_clock_init(RCC_PLL_MUL9);
+     
     uart1_init(115200);
+    cslock_init();
     printf("%s\r\n",__func__);
 
 //    while(1)

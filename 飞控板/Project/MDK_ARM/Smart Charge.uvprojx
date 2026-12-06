@@ -591,26 +591,6 @@
           </Files>
         </Group>
         <Group>
-          <GroupName>fk/drive</GroupName>
-          <Files>
-            <File>
-              <FileName>fk_drv_gpio.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>..\..\frameWork\drive\fk_drv_gpio.c</FilePath>
-            </File>
-          </Files>
-        </Group>
-        <Group>
-          <GroupName>fk/drive_port</GroupName>
-          <Files>
-            <File>
-              <FileName>fk_drvp_gpio.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>..\..\frameWork\drive_port\fk_drvp_gpio.c</FilePath>
-            </File>
-          </Files>
-        </Group>
-        <Group>
           <GroupName>gpio</GroupName>
           <Files>
             <File>
@@ -619,9 +599,9 @@
               <FilePath>..\..\frameWork\GPIO\gpio.c</FilePath>
             </File>
             <File>
-              <FileName>gpio.h</FileName>
+              <FileName>gpiopin.h</FileName>
               <FileType>5</FileType>
-              <FilePath>..\..\frameWork\GPIO\gpio.h</FilePath>
+              <FilePath>..\..\frameWork\GPIO\gpiopin.h</FilePath>
             </File>
           </Files>
         </Group>

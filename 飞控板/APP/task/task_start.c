@@ -24,7 +24,7 @@ static TaskHandle_t TaskHandle_start;
 void creat_task_start(void)
 {
     printf("%s\r\n",__func__);
-    xTaskCreate(task_start_entry, "start", 128, NULL, 2, &TaskHandle_start);
+    xTaskCreate(task_start_entry, "start", 256, NULL, 2, &TaskHandle_start);
 }
 
 
