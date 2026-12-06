@@ -1,0 +1,20 @@
+# ===== Keil MDK 编译产物（不需要纳入版本管理，编译时会自动重新生成）=====
+OutPut/
+Objects/
+Listings/
+*.o
+*.d
+*.crf
+*.axf
+*.lnp
+*.dep
+*.map
+*.lst
+*.build_log.htm
+*.uvguix.*
+
+# ===== 本地历史快照（已归档为 GitHub 版本标签，不重复提交）=====
+/充电管理/
+/灯控任务/
+/电机驱动/
+/通讯任务/
