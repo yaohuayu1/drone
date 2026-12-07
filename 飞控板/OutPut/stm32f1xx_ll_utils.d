@@ -1,0 +1,11 @@
+..\..\output\stm32f1xx_ll_utils.o: ..\..\STM32HAL\STM32F1xx_HAL_Driver\Src\stm32f1xx_ll_utils.c
+..\..\output\stm32f1xx_ll_utils.o: ..\..\STM32HAL\STM32F1xx_HAL_Driver\Inc\stm32f1xx_ll_rcc.h
+..\..\output\stm32f1xx_ll_utils.o: ..\..\CMSIS\Device\ST\STM32F1xx\Include\stm32f1xx.h
+..\..\output\stm32f1xx_ll_utils.o: ..\..\CMSIS\Device\ST\STM32F1xx\Include\stm32f103xb.h
+..\..\output\stm32f1xx_ll_utils.o: ..\..\CMSIS\Include\core_cm3.h
+..\..\output\stm32f1xx_ll_utils.o: D:\Keil5\ARM\ARMCC\Bin\..\include\stdint.h
+..\..\output\stm32f1xx_ll_utils.o: ..\..\CMSIS\Include\cmsis_version.h
+..\..\output\stm32f1xx_ll_utils.o: ..\..\CMSIS\Include\cmsis_compiler.h
+..\..\output\stm32f1xx_ll_utils.o: ..\..\CMSIS\Include\cmsis_armcc.h
+..\..\output\stm32f1xx_ll_utils.o: ..\..\CMSIS\Device\ST\STM32F1xx\Include\system_stm32f1xx.h
+..\..\output\stm32f1xx_ll_utils.o: ..\..\STM32HAL\STM32F1xx_HAL_Driver\Inc\stm32f1xx_hal.h

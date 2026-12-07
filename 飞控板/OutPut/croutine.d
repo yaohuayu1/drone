@@ -1,0 +1,14 @@
+..\..\output\croutine.o: ..\..\APP\FreeRTOS\croutine.c
+..\..\output\croutine.o: ..\..\APP\FreeRTOS\include\FreeRTOS.h
+..\..\output\croutine.o: D:\Keil5\ARM\ARMCC\Bin\..\include\stddef.h
+..\..\output\croutine.o: D:\Keil5\ARM\ARMCC\Bin\..\include\stdint.h
+..\..\output\croutine.o: ..\..\APP\FreeRTOSConfig.h
+..\..\output\croutine.o: ..\..\APP\FreeRTOS\include\projdefs.h
+..\..\output\croutine.o: ..\..\APP\FreeRTOS\include\portable.h
+..\..\output\croutine.o: ..\..\APP\FreeRTOS\include\deprecated_definitions.h
+..\..\output\croutine.o: ..\..\APP\FreeRTOS\portable\RVDS\ARM_CM3\portmacro.h
+..\..\output\croutine.o: ..\..\APP\FreeRTOS\include\mpu_wrappers.h
+..\..\output\croutine.o: ..\..\APP\FreeRTOS\include\task.h
+..\..\output\croutine.o: ..\..\APP\FreeRTOS\include\list.h
+..\..\output\croutine.o: ..\..\APP\FreeRTOS\include\croutine.h
+..\..\output\croutine.o: ..\..\APP\FreeRTOS\include\list.h

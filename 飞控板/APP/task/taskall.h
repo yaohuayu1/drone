@@ -1,0 +1,26 @@
+#ifndef __TASKALL_H__
+#define __TASKALL_H__
+#include "sys.h"
+#include "semphr.h"
+#include <stdarg.h>
+#include <string.h>
+#include "tim.h"
+#include "IP53505.h"
+#include "LED.h"
+#include "motor.h"
+//Á¬½Ó×´Ì¬
+typedef enum
+{
+    REMOTE_CONNECTED = 0,
+    REMOTE_DISCONNECTED,
+}Remote_State;
+
+// ·É¿Ø×´Ì¬
+typedef enum
+{
+    IDLE = 0,
+    NORMAL,
+    FIX_HEIGHT,
+    FAIL,
+}Flight_State;
+#endif
