@@ -4,6 +4,7 @@
 #include "stm32f1xx.h"
 #include "framework.h"
 #include "FreeRTOS.h"
+#include "taskall.h"
 #include "task.h"
 #include "queue.h"
 

@@ -11,11 +11,12 @@ void motor_start(Motor_Struct *motor)
 
 void motor_set_speed(Motor_Struct *motor, uint16_t speed)
 {
+    motor->speed = speed;
     if(speed > 1000)
     {
         motor->speed = 1000;
     }
-    motor->speed = speed;
+    
 
     __HAL_TIM_SET_COMPARE(motor->htim, motor->channel, motor->speed);
 }

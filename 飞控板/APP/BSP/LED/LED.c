@@ -28,8 +28,9 @@ void led_toggle(LED_struct *led)
     HAL_GPIO_TogglePin(led->port, led->pin);
 }
 
-void LED_task(int remote_state, int flight_state,uint8_t count)
+void LED_task(int remote_state, int flight_state)
 {
+    static uint8_t count = 0;
     // 前两个灯表示连接状态
     // 1. 判断当前连接状态
     if(remote_state == REMOTE_CONNECTED)

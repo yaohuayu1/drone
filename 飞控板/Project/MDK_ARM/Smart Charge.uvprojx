@@ -336,7 +336,7 @@
               <MiscControls></MiscControls>
               <Define>USE_HAL_DRIVER,STM32F103xB</Define>
               <Undefine></Undefine>
-              <IncludePath>..\..\CMSIS\Device\ST\STM32F1xx\Include;..\..\CMSIS\Include;..\..\APP;..\..\APP\FreeRTOS\include;..\..\APP\FreeRTOS\portable\RVDS\ARM_CM3;..\..\Drives\SYSTEM\delay;..\..\Drives\SYSTEM\sys;..\..\Drives\SYSTEM\sys1;..\..\Drives\SYSTEM\uart1;..\..\Drives\STM32HAL\STM32F1xx_HAL_Driver\Inc;..\..\APP\BSP\LED;..\..\frameWork;..\..\APP\BSP\IP53505;..\..\APP\task;..\..\frameWork\GPIO;..\..\APP\BSP\Motor;..\..\frameWork\TIM</IncludePath>
+              <IncludePath>..\..\CMSIS\Device\ST\STM32F1xx\Include;..\..\CMSIS\Include;..\..\APP;..\..\APP\FreeRTOS\include;..\..\APP\FreeRTOS\portable\RVDS\ARM_CM3;..\..\Drives\SYSTEM\delay;..\..\Drives\SYSTEM\sys;..\..\Drives\SYSTEM\sys1;..\..\Drives\SYSTEM\uart1;..\..\Drives\STM32HAL\STM32F1xx_HAL_Driver\Inc;..\..\APP\BSP\LED;..\..\frameWork;..\..\APP\BSP\IP53505;..\..\APP\task;..\..\frameWork\GPIO;..\..\APP\BSP\Motor;..\..\frameWork\TIM;..\..\APP\BSP\Si24R1;..\..\frameWork\SPI</IncludePath>
             </VariousControls>
           </Cads>
           <Aads>
@@ -451,11 +451,6 @@
               <FilePath>..\..\APP\task\task_ctrl.c</FilePath>
             </File>
             <File>
-              <FileName>task_host.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>..\..\APP\task\task_host.c</FilePath>
-            </File>
-            <File>
               <FileName>task_listen.c</FileName>
               <FileType>1</FileType>
               <FilePath>..\..\APP\task\task_listen.c</FilePath>
@@ -464,6 +459,11 @@
               <FileName>task_start.c</FileName>
               <FileType>1</FileType>
               <FilePath>..\..\APP\task\task_start.c</FilePath>
+            </File>
+            <File>
+              <FileName>task_connect.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\APP\task\task_connect.c</FilePath>
             </File>
           </Files>
         </Group>
@@ -539,6 +539,11 @@
               <FileName>stm32f1xx_hal_rcc_ex.c</FileName>
               <FileType>1</FileType>
               <FilePath>..\..\Drives\STM32HAL\STM32F1xx_HAL_Driver\Src\stm32f1xx_hal_rcc_ex.c</FilePath>
+            </File>
+            <File>
+              <FileName>stm32f1xx_hal_spi.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\Drives\STM32HAL\STM32F1xx_HAL_Driver\Src\stm32f1xx_hal_spi.c</FilePath>
             </File>
           </Files>
         </Group>
@@ -632,6 +637,36 @@
               <FileName>motor.h</FileName>
               <FileType>5</FileType>
               <FilePath>..\..\APP\BSP\Motor\motor.h</FilePath>
+            </File>
+          </Files>
+        </Group>
+        <Group>
+          <GroupName>app/Si24R1</GroupName>
+          <Files>
+            <File>
+              <FileName>Si24R1.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\APP\BSP\Si24R1\Si24R1.c</FilePath>
+            </File>
+            <File>
+              <FileName>Si24R1.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\..\APP\BSP\Si24R1\Si24R1.h</FilePath>
+            </File>
+          </Files>
+        </Group>
+        <Group>
+          <GroupName>SPI</GroupName>
+          <Files>
+            <File>
+              <FileName>spi.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\frameWork\SPI\spi.c</FilePath>
+            </File>
+            <File>
+              <FileName>spi.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\..\frameWork\SPI\spi.h</FilePath>
             </File>
           </Files>
         </Group>

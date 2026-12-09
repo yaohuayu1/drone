@@ -7,7 +7,9 @@
 #include "tim.h"
 #include "IP53505.h"
 #include "LED.h"
+#include "gpiopin.h"
 #include "motor.h"
+#include "Si24R1.h"
 //Á¬½Ó×´Ì¬
 typedef enum
 {
