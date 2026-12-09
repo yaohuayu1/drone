@@ -7,7 +7,7 @@ void task_listen_entry(void* arg)
     while(1)
     {
         connect_task();
-        vTaskDelayUntil(&xLastWakeTime, 6);
+        vTaskDelayUntil(&xLastWakeTime, 10);
     }
 }
 static TaskHandle_t TaskHandle_listen; 

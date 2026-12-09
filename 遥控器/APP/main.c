@@ -24,5 +24,14 @@ int main(void)
     creat_task_start();
     vTaskStartScheduler();
 }
-
+void Error_Handler(void)
+{
+  /* USER CODE BEGIN Error_Handler_Debug */
+  /* User can add his own implementation to report the HAL error return state */
+  __disable_irq();
+  while (1)
+  {
+  }
+  /* USER CODE END Error_Handler_Debug */
+}
 // дк main.c Лђ usart.c жа

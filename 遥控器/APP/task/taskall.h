@@ -7,4 +7,5 @@
 #include "gpiopin.h"
 #include "IP53505.h"
 #include "Si24R1.h"
+#include "KEY.h"
 #endif

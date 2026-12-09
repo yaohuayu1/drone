@@ -31,7 +31,7 @@ uint8_t Si24R1_Write_Reg(uint8_t reg,uint8_t value)
 					bytes:写数据字节数
 返回  值：状态寄存器的值
 *********************************************************/
-uint8_t Si24R1_Write_Buf(uint8_t reg,uint8_t* pbuf,uint8_t size)
+ uint8_t Si24R1_Write_Buf(uint8_t reg,uint8_t* pbuf,uint8_t size)
 {
     uint8_t state, len;
     CS_LOW();

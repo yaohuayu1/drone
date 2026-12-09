@@ -1,11 +1,12 @@
-#include "sys.h"
-#include "LED.h"
+#include "taskall.h"
 void task_ctrl_entry(void* arg)
 {
     myprintf("%s\r\n",__FUNCTION__);
+    Key_init();
+    Key_state state;
     while(1)
     {
-        vTaskDelay(pdMS_TO_TICKS( 1000 ));
+        vTaskDelay(pdMS_TO_TICKS( 200 ));
     }
 }
 static TaskHandle_t TaskHandle_ctrl; 
