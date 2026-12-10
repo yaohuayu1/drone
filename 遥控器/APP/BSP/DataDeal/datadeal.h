@@ -14,4 +14,8 @@ typedef struct
     uint8_t fix_height; // 1. 切换定高和不定高 0: 不切换
 } Remote_Struct;
 
+void Key_data_deal(void);
+
+void Joystick_data_deal(void);
+void calibrate_joystick(void);
 #endif

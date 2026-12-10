@@ -13,10 +13,10 @@ void task_start_entry(void* arg)
     creat_task_ctrl();
     creat_task_host();
     creat_task_listen();
-    
+    TickType_t xLastWakeTime = xTaskGetTickCount();
     while(1)
     {
-        vTaskDelay(pdMS_TO_TICKS( 10000 ));
+        vTaskDelayUntil(&xLastWakeTime, 10000);
         Int_IP53505_Start();
     }
 }
@@ -24,7 +24,7 @@ static TaskHandle_t TaskHandle_start;
 void creat_task_start(void)
 {
     printf("%s\r\n",__func__);
-    xTaskCreate(task_start_entry, "start", 256, NULL, 4, &TaskHandle_start);
+    xTaskCreate(task_start_entry, "start", 256, NULL, 2, &TaskHandle_start);
 }
 
 

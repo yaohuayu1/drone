@@ -21,7 +21,7 @@
 /* Includes ------------------------------------------------------------------*/
 #include "stm32f1xx_hal.h"
 #include "stm32f1xx_it.h"
-   
+#include "adc.h"
 /** @addtogroup STM32F1xx_HAL_Examples
   * @{
   */
@@ -121,6 +121,10 @@ void DebugMon_Handler(void)
 {
 }
 
+void DMA1_Channel1_IRQHandler(void)
+{ 
+    HAL_DMA_IRQHandler(hadc1.DMA_Handle); 
+}
 /**
   * @brief  This function handles PendSVC exception.
   * @param  None

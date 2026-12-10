@@ -336,7 +336,7 @@
               <MiscControls></MiscControls>
               <Define>USE_HAL_DRIVER,STM32F103xB</Define>
               <Undefine></Undefine>
-              <IncludePath>..\..\CMSIS\Device\ST\STM32F1xx\Include;..\..\CMSIS\Include;..\..\APP;..\..\APP\FreeRTOS\include;..\..\APP\FreeRTOS\portable\RVDS\ARM_CM3;..\..\Drives\SYSTEM\delay;..\..\Drives\SYSTEM\sys;..\..\Drives\SYSTEM\sys1;..\..\Drives\SYSTEM\uart1;..\..\Drives\STM32HAL\STM32F1xx_HAL_Driver\Inc;..\..\APP\BSP\LED;..\..\frameWork;..\..\APP\BSP\IP53505;..\..\APP\task;..\..\frameWork\GPIO;..\..\APP\BSP\Si24R1;..\..\frameWork\SPI;..\..\APP\BSP\KEY;..\..\frameWork\ADC;..\..\frameWork\DMA</IncludePath>
+              <IncludePath>..\..\CMSIS\Device\ST\STM32F1xx\Include;..\..\CMSIS\Include;..\..\APP;..\..\APP\FreeRTOS\include;..\..\APP\FreeRTOS\portable\RVDS\ARM_CM3;..\..\Drives\SYSTEM\delay;..\..\Drives\SYSTEM\sys;..\..\Drives\SYSTEM\sys1;..\..\Drives\SYSTEM\uart1;..\..\Drives\STM32HAL\STM32F1xx_HAL_Driver\Inc;..\..\APP\BSP\LED;..\..\frameWork;..\..\APP\BSP\IP53505;..\..\APP\task;..\..\frameWork\GPIO;..\..\APP\BSP\Si24R1;..\..\frameWork\SPI;..\..\APP\BSP\KEY;..\..\frameWork\ADC;..\..\frameWork\DMA;..\..\APP\BSP\Joystick;..\..\APP\BSP\DataDeal</IncludePath>
             </VariousControls>
           </Cads>
           <Aads>
@@ -446,16 +446,6 @@
           <GroupName>app/task</GroupName>
           <Files>
             <File>
-              <FileName>task_ctrl.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>..\..\APP\task\task_ctrl.c</FilePath>
-            </File>
-            <File>
-              <FileName>task_host.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>..\..\APP\task\task_host.c</FilePath>
-            </File>
-            <File>
               <FileName>task_start.c</FileName>
               <FileType>1</FileType>
               <FilePath>..\..\APP\task\task_start.c</FilePath>
@@ -464,6 +454,16 @@
               <FileName>task_connect.c</FileName>
               <FileType>1</FileType>
               <FilePath>..\..\APP\task\task_connect.c</FilePath>
+            </File>
+            <File>
+              <FileName>task_ctrl_joystick.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\APP\task\task_ctrl_joystick.c</FilePath>
+            </File>
+            <File>
+              <FileName>task_ctrl_key.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\APP\task\task_ctrl_key.c</FilePath>
             </File>
           </Files>
         </Group>
@@ -712,6 +712,36 @@
               <FileName>dma.h</FileName>
               <FileType>5</FileType>
               <FilePath>..\..\frameWork\DMA\dma.h</FilePath>
+            </File>
+          </Files>
+        </Group>
+        <Group>
+          <GroupName>app/Joystick</GroupName>
+          <Files>
+            <File>
+              <FileName>Joystick.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\APP\BSP\Joystick\Joystick.c</FilePath>
+            </File>
+            <File>
+              <FileName>Joystick.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\..\APP\BSP\Joystick\Joystick.h</FilePath>
+            </File>
+          </Files>
+        </Group>
+        <Group>
+          <GroupName>app/datadeal</GroupName>
+          <Files>
+            <File>
+              <FileName>datadeal.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\APP\BSP\DataDeal\datadeal.c</FilePath>
+            </File>
+            <File>
+              <FileName>datadeal.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\..\APP\BSP\DataDeal\datadeal.h</FilePath>
             </File>
           </Files>
         </Group>

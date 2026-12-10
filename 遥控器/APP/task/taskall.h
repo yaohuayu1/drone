@@ -8,4 +8,6 @@
 #include "IP53505.h"
 #include "Si24R1.h"
 #include "KEY.h"
+#include "Joystick.h"
+#include "datadeal.h"
 #endif

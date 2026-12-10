@@ -4,7 +4,7 @@
 
 #include "sys.h"
 #include "adc.h"
-
+#include "dma.h"
 typedef struct
 {
     int16_t thr;

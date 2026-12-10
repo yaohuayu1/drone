@@ -224,7 +224,7 @@ void Si24R1_init(void)
              Si24R1_Read_Reg(CONFIG), Si24R1_Read_Reg(RF_CH), Si24R1_Read_Reg(RF_SETUP));
 }
 uint8_t combuf[TX_PLOAD_WIDTH] = {0};
-void connect_task(void)
+ void connect_task(void)
 {
         // 调用SI24R1的接口 发送数据
         // 1. 进入TX模式
