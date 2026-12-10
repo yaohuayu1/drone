@@ -34,35 +34,3 @@ drone/
 | `v0.3-电机驱动` | 2026-12-06 | 新增 `BSP/Motor` 电机驱动与 `frameWork/TIM` 定时器封装（PWM 调速） |
 | `v0.4-通讯任务` | 2026-12-09 | 新增 `BSP/Si24R1` 2.4G 无线驱动 + `frameWork/SPI`，`task_connect` 统一收发 |
 | `v1.0` | 2026-12-09 | 当前最新：遥控器加入摇杆（Joystick）、按键（KEY）、数据处理（DataDeal）与 ADC/DMA |
-
-`main` 分支的 `HEAD` 就是最新代码。
-
-## 怎么用
-
-**在 GitHub 网页上**：仓库首页 → 左上角分支按钮 `main` → 切到 **Tags** 标签页，点任意版本即可浏览、下载该版本的完整代码。
-
-**查看两个版本之间改了什么**：
-```
-https://github.com/yaohuayu1/drone/compare/v0.2-灯控任务...v0.3-电机驱动
-```
-
-**用命令行取回某个历史版本**：
-```bash
-git checkout v0.3-电机驱动     # 回到电机驱动那一版（只读查看）
-git checkout main              # 回到最新
-```
-
-## 日常提交
-
-```bash
-cd D:\WorkSpace\无人机
-git add -A
-git commit -m "说明这次改了什么"
-git push
-```
-
-## 说明
-
-- `OutPut/`、`Objects/`、`Listings/`、`*.o`、`*.crf`、`*.axf` 等 Keil 编译产物已通过 `.gitignore` 排除，**不要**纳入版本管理（每次编译都会变，体积大且无意义），编译时会自动重新生成。
-- 原来按任务分文件夹保存的「充电管理 / 灯控任务 / 电机驱动 / 通讯任务」是同一套代码的 5 份完整拷贝，现已归档为上面的版本标签，仓库中不再重复存放。
-- 早期两次上传的提交保留在 `legacy-upload` 分支，仅作参考，可忽略。
