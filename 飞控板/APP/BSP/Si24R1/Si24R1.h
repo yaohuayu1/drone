@@ -2,6 +2,7 @@
 #define __SI24R1_H__
 #include "sys.h"
 #include "spi.h"
+#include "taskall.h"
 #define CS_PORT     GPIOA
 #define CS_PIN      GPIO_PIN_4
 #define CE_PORT     GPIOA
@@ -60,6 +61,11 @@
 #define RX_DR 0x40 /**/
 #define TX_DS 0x20
 #define MAX_RT 0x10
+#define FRAME_HEAD_CHECK_1 'c'
+#define FRAME_HEAD_CHECK_2 'l'
+#define FRAME_HEAD_CHECK_3 'l'
+#define MAX_RETRY_TIMES 10
+
 
 uint8_t Si24R1_Write_Reg(uint8_t reg, uint8_t value);
 uint8_t Si24R1_Write_Buf(uint8_t reg, uint8_t *pbuf, uint8_t size);
@@ -71,6 +77,7 @@ uint8_t Si24R1_RXPacket(uint8_t *rxbuf);
 uint8_t Si24R1_TXPacket(uint8_t *txbuf);
 
 void Si24R1_init(void);
-void connect_task(uint8_t *combuf);
-extern uint8_t combuf[TX_PLOAD_WIDTH];
+uint8_t receive_data(void);
+void connect_state(uint8_t res);
+
 #endif

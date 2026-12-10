@@ -8,3 +8,16 @@ void Int_IP53505_Start(void)
     vTaskDelay(pdMS_TO_TICKS( 100 ));
     HAL_GPIO_WritePin(POWER_KEY_GPIO_Port, POWER_KEY_Pin, GPIO_PIN_SET);
 }
+void Int_IP5305T_shutdown(void)
+{
+    // 1s中之内连续短按两次按钮 => 关机
+    HAL_GPIO_WritePin(POWER_KEY_GPIO_Port, POWER_KEY_Pin, GPIO_PIN_RESET);
+    vTaskDelay(pdMS_TO_TICKS( 100 ));
+    HAL_GPIO_WritePin(POWER_KEY_GPIO_Port, POWER_KEY_Pin, GPIO_PIN_SET);
+    vTaskDelay(pdMS_TO_TICKS( 200 ));
+
+    HAL_GPIO_WritePin(POWER_KEY_GPIO_Port, POWER_KEY_Pin, GPIO_PIN_RESET);
+    vTaskDelay(pdMS_TO_TICKS( 100 ));
+    HAL_GPIO_WritePin(POWER_KEY_GPIO_Port, POWER_KEY_Pin, GPIO_PIN_SET);
+}
+

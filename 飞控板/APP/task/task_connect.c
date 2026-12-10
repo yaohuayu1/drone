@@ -1,18 +1,26 @@
 #include "taskall.h"
-
+Remote_Data remote_data = {0};
+TaskHandle_t power_task_handle;
 void task_host_entry(void* arg)
 {
     myprintf("%s\r\n",__FUNCTION__);
     Si24R1_init();
-
-
-
-
     printf("\r\n");
     TickType_t xLastWakeTime = xTaskGetTickCount();
+    uint8_t res = 0;
     while(1)
     {
-        connect_task(combuf);
+        res = receive_data();
+        connect_state(res);
+        // 3. 处理关机命令
+        if (remote_data.shutdown == 1)
+        {
+            // 使用Int_IP5305T_shutdown 关机  功能可以实现  但是项目结构比较奇怪
+            // Int_IP5305T_shutdown();
+
+            // 使用freeRTOS直接任务通知 => 通知电源任务 => 执行关机
+            xTaskNotifyGive(power_task_handle);
+        }
         vTaskDelayUntil(&xLastWakeTime, 6);
     }
 }

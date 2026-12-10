@@ -465,6 +465,11 @@
               <FileType>1</FileType>
               <FilePath>..\..\APP\task\task_connect.c</FilePath>
             </File>
+            <File>
+              <FileName>taskall.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\..\APP\task\taskall.h</FilePath>
+            </File>
           </Files>
         </Group>
         <Group>

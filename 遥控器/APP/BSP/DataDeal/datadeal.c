@@ -121,7 +121,11 @@ void Joystick_data_deal(void)
 
     taskEXIT_CRITICAL();
 
-    myprintf(":%d,%d,%d,%d\n", joystick.thr, joystick.yaw, joystick.pit, joystick.rol);
+    romote.thr = joystick.thr;
+    romote.yaw = joystick.yaw;
+    romote.pit = joystick.pit;
+    romote.rol = joystick.rol;
+    // myprintf(":%d,%d,%d,%d\n", joystick.thr, joystick.yaw, joystick.pit, joystick.rol);
     
 }
 

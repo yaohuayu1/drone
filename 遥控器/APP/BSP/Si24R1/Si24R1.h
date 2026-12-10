@@ -2,6 +2,7 @@
 #define __SI24R1_H__
 #include "sys.h"
 #include "spi.h"
+#include "datadeal.h"
 #define CS_PORT     GPIOA
 #define CS_PIN      GPIO_PIN_15
 #define CE_PORT     GPIOB

@@ -17,11 +17,11 @@ void led_init(void)
 
 void led_on(LED_struct *led)
 {
-    HAL_GPIO_WritePin(led->port, led->pin, GPIO_PIN_SET);
+    HAL_GPIO_WritePin(led->port, led->pin, GPIO_PIN_RESET);
 }
 void led_off(LED_struct *led)
 {
-    HAL_GPIO_WritePin(led->port, led->pin, GPIO_PIN_RESET);
+    HAL_GPIO_WritePin(led->port, led->pin, GPIO_PIN_SET);
 }
 void led_toggle(LED_struct *led)
 {

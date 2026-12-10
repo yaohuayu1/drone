@@ -223,22 +223,46 @@ void Si24R1_init(void)
     myprintf("CONFIG = %02X, RF_CH = %02X, RF_SETUP = %02X\r\n",
              Si24R1_Read_Reg(CONFIG), Si24R1_Read_Reg(RF_CH), Si24R1_Read_Reg(RF_SETUP));
 }
-uint8_t combuf[TX_PLOAD_WIDTH] = {0};
+uint8_t transmit[TX_PLOAD_WIDTH] = {0};
  void connect_task(void)
 {
-        // 调用SI24R1的接口 发送数据
-        // 1. 进入TX模式
-        Si24R1_TX_Mode();
-        // 2. 发送数据
-        combuf[0] = 'h';
-        combuf[1] = 'e';
-        combuf[2] = 'l';
-        combuf[3] = 'l';
-        combuf[4] = 'o';
-        combuf[5] = '!';
-        combuf[6] = '\0';
-        Si24R1_TXPacket(combuf);
-        // 3. 恢复到RX模式
-        Si24R1_RX_Mode();
+    uint32_t sum = 0;
+    // 调用SI24R1的接口 发送数据
+    // 1. 进入TX模式
+    Si24R1_TX_Mode();
+    // 2. 发送数据
+    // 帧头校验
+    transmit[0] = FRAME_HEAD_CHECK_1;
+    transmit[1] = FRAME_HEAD_CHECK_2;
+    transmit[2] = FRAME_HEAD_CHECK_3;
 
+    transmit[3] = (romote.thr >> 8) & 0xFF;
+    transmit[4] = romote.thr & 0xFF;
+    transmit[5] = (romote.yaw >> 8) & 0xFF;
+    transmit[6] = romote.yaw & 0xFF;
+    transmit[7] = (romote.pit >> 8) & 0xFF;
+    transmit[8] = romote.pit & 0xFF;
+    transmit[9] = (romote.rol >> 8) & 0xFF;
+    transmit[10] = romote.rol & 0xFF;
+
+    taskENTER_CRITICAL();
+    transmit[11] = romote.shutdown;
+    romote.shutdown = 0;
+    transmit[12] = romote.fix_height;
+    romote.fix_height = 0;
+    taskEXIT_CRITICAL();
+
+    for (int i = 0; i < 13;i++)
+    {
+        sum += transmit[i];
+    }
+    transmit[13] = (sum >> 24) & 0xFF;
+    transmit[14] = (sum >> 16) & 0xFF;
+    transmit[15] = (sum >> 8) & 0xFF;
+    transmit[16] = sum  & 0xFF;
+
+    myprintf(":%d,%d,%d,%d\n", romote.thr, romote.yaw, romote.pit, romote.rol);
+    Si24R1_TXPacket(transmit);
+    // 3. 恢复到RX模式
+    Si24R1_RX_Mode();
 }

@@ -5,5 +5,5 @@
 
 
 void Int_IP53505_Start(void);
-
+void Int_IP5305T_shutdown(void);
 #endif

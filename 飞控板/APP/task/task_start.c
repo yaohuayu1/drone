@@ -2,6 +2,7 @@
 extern void creat_task_ctrl(void);
 extern void creat_task_host(void);
 extern void creat_task_listen(void);
+extern TaskHandle_t power_task_handle;
 void cslock_init(void);
 static SemaphoreHandle_t cslock; 
 static int flag_init = 0;
@@ -13,11 +14,26 @@ void task_start_entry(void* arg)
     creat_task_ctrl();
     creat_task_host();
     creat_task_listen();
-    TickType_t xLastWakeTime = xTaskGetTickCount();
+    uint8_t res = 0;
     while(1)
     {
-        vTaskDelayUntil(&xLastWakeTime, 10000);
-        Int_IP53505_Start();
+        // // 每10s执行一次  =>  启动电源  避免自动关机
+        // vTaskDelayUntil(&xLastWakeTime, POWER_TASK_PERIOD);
+
+        // // 启动电源
+        // Int_IP5305T_start();
+
+        // 使用直接任务通知的接收方法实现10s处理一次
+        // 一直等任务通知  直到收到通知res=1  或者  超时res=0
+        res = ulTaskNotifyTake(pdTRUE, 10000);
+        if(res != 0)
+        {
+            Int_IP5305T_shutdown();
+        }
+        else
+        {
+            Int_IP53505_Start();
+        }
     }
 }
 static TaskHandle_t TaskHandle_start; 

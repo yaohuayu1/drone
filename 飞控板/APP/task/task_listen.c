@@ -2,7 +2,7 @@
 
 
 Flight_State flight_state = NORMAL;
-Remote_State remote_state = REMOTE_CONNECTED;
+extern Remote_State remote_state ;
 void task_listen_entry(void* arg)
 {
     myprintf("%s\r\n",__FUNCTION__);
