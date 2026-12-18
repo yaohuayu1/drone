@@ -6,8 +6,8 @@ void task_ctrl_entry(void* arg)
     TIM_Init();
     while(1)
     {
-        motor_set_speed(&left_top_motor, 500);
-        motor_start(&left_top_motor);
+        motor_set_speed(&right_bottom_motor, 0);
+        motor_start(&right_bottom_motor);
         vTaskDelay(pdMS_TO_TICKS( 5 ));
     }
 }

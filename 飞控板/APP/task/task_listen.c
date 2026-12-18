@@ -1,7 +1,7 @@
 #include "taskall.h"
 
 
-Flight_State flight_state = NORMAL;
+Flight_State flight_state = IDLE;
 extern Remote_State remote_state ;
 void task_listen_entry(void* arg)
 {

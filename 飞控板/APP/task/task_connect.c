@@ -21,6 +21,9 @@ void task_host_entry(void* arg)
             // 使用freeRTOS直接任务通知 => 通知电源任务 => 执行关机
             xTaskNotifyGive(power_task_handle);
         }
+        //处理飞机飞行状态
+        process_flight_state();
+        
         vTaskDelayUntil(&xLastWakeTime, 6);
     }
 }

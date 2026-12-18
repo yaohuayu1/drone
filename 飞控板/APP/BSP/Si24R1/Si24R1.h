@@ -79,5 +79,5 @@ uint8_t Si24R1_TXPacket(uint8_t *txbuf);
 void Si24R1_init(void);
 uint8_t receive_data(void);
 void connect_state(uint8_t res);
-
+void process_flight_state(void);
 #endif

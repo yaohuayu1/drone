@@ -21,9 +21,9 @@ typedef enum
 typedef enum
 {
     IDLE = 0,
-    NORMAL,
-    FIX_HEIGHT,
-    FAIL,
+    NORMAL,     
+    FIX_HEIGHT,     //????
+    FAIL,           //??
 }Flight_State;
 typedef struct
 {
@@ -34,6 +34,13 @@ typedef struct
     uint8_t shutdown;   // 1: ??  0: ???
     uint8_t fix_height; // 1. ???????? 0: ???
 } Remote_Data;
-
+typedef enum
+{
+    FREE = 0,
+    MAX,
+    LEAVE_MAX,
+    MIN,
+    UNLOCK,
+}Thr_state;
 
 #endif

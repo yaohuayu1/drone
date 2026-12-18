@@ -78,8 +78,12 @@ void LED_task(int remote_state, int flight_state)
         led_off(&left_bottom_led);
         led_off(&right_bottom_led);
     }
-            // 将count计数重置
-    if (count == 10)
+    // 任务每100ms调用一次，count每调用一次自增，计满10(1s)归零
+    // 注意：静态变量必须在这里自增，否则count恒为0，
+    // IDLE(count%5==0) 和 NORMAL(count%2==0) 都会退化成每100ms翻转一次
+    count++;
+    // 将count计数重置
+    if (count >= 10)
     {
         count = 0;
     }
