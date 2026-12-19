@@ -10,6 +10,7 @@
 #include "gpiopin.h"
 #include "motor.h"
 #include "Si24R1.h"
+#include "mpu6050.h"
 //Á¬½Ó×´Ì¬
 typedef enum
 {
@@ -33,7 +34,7 @@ typedef struct
     int16_t rol;
     uint8_t shutdown;   // 1: ??  0: ???
     uint8_t fix_height; // 1. ???????? 0: ???
-} Remote_Data;
+}Remote_Data;
 typedef enum
 {
     FREE = 0,
@@ -42,5 +43,6 @@ typedef enum
     MIN,
     UNLOCK,
 }Thr_state;
+
 
 #endif

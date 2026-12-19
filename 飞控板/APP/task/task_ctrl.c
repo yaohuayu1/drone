@@ -1,14 +1,20 @@
 #include "taskall.h"
+
+Groy_Accel_struct gyro_accel_data = {0};
 void task_ctrl_entry(void* arg)
 {
 
     myprintf("%s\r\n",__FUNCTION__);
-    TIM_Init();
+    mpu6050_init();
+    TickType_t xLastWakeTime = xTaskGetTickCount();
     while(1)
     {
-        motor_set_speed(&right_bottom_motor, 0);
-        motor_start(&right_bottom_motor);
-        vTaskDelay(pdMS_TO_TICKS( 5 ));
+        mpu6050_Get_Data(&gyro_accel_data);
+//        myprintf(":%d,%d,%d\n",gyro_accel_data.gyro.gyro_x, 
+//        gyro_accel_data.gyro.gyro_y,gyro_accel_data.gyro.gyro_z);
+        myprintf(":%d,%d,%d\n",gyro_accel_data.accel.accel_x, 
+               gyro_accel_data.accel.accel_y, gyro_accel_data.accel.accel_z);
+        vTaskDelayUntil(&xLastWakeTime, 6);
     }
 }
 static TaskHandle_t TaskHandle_ctrl; 

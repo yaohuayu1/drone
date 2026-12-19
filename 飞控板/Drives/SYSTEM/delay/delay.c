@@ -50,3 +50,14 @@ void HAL_Delay(uint32_t nms)
 {
     delay_ms(nms);
 }
+
+/**
+ * @brief  重写HAL_GetTick
+ * @note   SysTick已交给FreeRTOS使用，且main中调用了HAL_SuspendTick()，
+ *         HAL库自带的uwTick不再自增，导致HAL里基于HAL_GetTick的超时判断失效
+ *         （例如I2C的1000ms超时会变成死等）。这里用FreeRTOS的1ms tick作为时基。
+ */
+uint32_t HAL_GetTick(void)
+{
+    return (uint32_t)xTaskGetTickCount();
+}
