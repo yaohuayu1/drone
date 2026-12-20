@@ -1,3 +1,4 @@
+#include "i2c.h"
 #include "mpu6050.h"
 int16_t groy_x_offect = 0;
 int16_t groy_y_offect = 0;

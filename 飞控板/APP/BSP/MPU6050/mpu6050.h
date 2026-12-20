@@ -2,9 +2,8 @@
 #define __MPU6050_H__
 
 
+#include <stdint.h> 
 
-#include "sys.h"
-#include "i2c.h"
 
 
 
@@ -82,9 +81,9 @@
 #define MPU_DEVICE_ID_REG 0X75    // 器件ID寄存器
 typedef struct 
 {
-    int16_t gyro_x;
-    int16_t gyro_y;
-    int16_t gyro_z;
+    int16_t gyro_x;         //向右为正
+    int16_t gyro_y;         //向前为正
+    int16_t gyro_z;         //逆时针为正
 } Gyro_struct;
 
 typedef struct 
@@ -98,6 +97,12 @@ typedef struct
     Gyro_struct gyro;
     Accel_struct accel;
 } Groy_Accel_struct;
+typedef struct
+{
+    float pitch;
+    float yaw;
+    float roll;
+} Euler_struct;
 void mpu6050_Read_Reg(uint8_t reg, uint8_t *data);
 void mpu6050_Write_Reg(uint8_t reg, uint8_t data);
 void mpu6050_init(void);

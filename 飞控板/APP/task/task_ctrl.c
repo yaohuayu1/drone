@@ -1,6 +1,6 @@
 #include "taskall.h"
 
-Groy_Accel_struct gyro_accel_data = {0};
+
 void task_ctrl_entry(void* arg)
 {
 
@@ -9,11 +9,7 @@ void task_ctrl_entry(void* arg)
     TickType_t xLastWakeTime = xTaskGetTickCount();
     while(1)
     {
-        mpu6050_Get_Data(&gyro_accel_data);
-//        myprintf(":%d,%d,%d\n",gyro_accel_data.gyro.gyro_x, 
-//        gyro_accel_data.gyro.gyro_y,gyro_accel_data.gyro.gyro_z);
-        myprintf(":%d,%d,%d\n",gyro_accel_data.accel.accel_x, 
-               gyro_accel_data.accel.accel_y, gyro_accel_data.accel.accel_z);
+        flight_get_data();
         vTaskDelayUntil(&xLastWakeTime, 6);
     }
 }
