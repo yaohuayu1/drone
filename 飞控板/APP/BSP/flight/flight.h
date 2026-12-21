@@ -6,5 +6,11 @@
 #include "Com_filter.h"
 #include "Com_imu.h"
 #include "math.h"
+#include "pid.h"
+#include "motor.h"
+#include "tim.h"
+void flight_start(void);
 void flight_get_data(void);
+void flight_pid_process(void);
+void flight_motor_control(void);
 #endif

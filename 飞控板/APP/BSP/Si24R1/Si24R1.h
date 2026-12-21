@@ -64,7 +64,9 @@
 #define FRAME_HEAD_CHECK_1 'c'
 #define FRAME_HEAD_CHECK_2 'l'
 #define FRAME_HEAD_CHECK_3 'l'
-#define MAX_RETRY_TIMES 10
+// 连续接收失败阈值：10次约60ms太敏感，电机启动的瞬时压降/干扰就会误判失联
+// 改为100 => 允许约600ms的短暂失联
+#define MAX_RETRY_TIMES 100
 
 
 uint8_t Si24R1_Write_Reg(uint8_t reg, uint8_t value);

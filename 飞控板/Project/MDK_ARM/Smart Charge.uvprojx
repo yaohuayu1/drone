@@ -336,7 +336,7 @@
               <MiscControls></MiscControls>
               <Define>USE_HAL_DRIVER,STM32F103xB</Define>
               <Undefine></Undefine>
-              <IncludePath>..\..\CMSIS\Device\ST\STM32F1xx\Include;..\..\CMSIS\Include;..\..\APP;..\..\APP\FreeRTOS\include;..\..\APP\FreeRTOS\portable\RVDS\ARM_CM3;..\..\Drives\SYSTEM\delay;..\..\Drives\SYSTEM\sys;..\..\Drives\SYSTEM\sys1;..\..\Drives\SYSTEM\uart1;..\..\Drives\STM32HAL\STM32F1xx_HAL_Driver\Inc;..\..\APP\BSP\LED;..\..\frameWork;..\..\APP\BSP\IP53505;..\..\APP\task;..\..\frameWork\GPIO;..\..\APP\BSP\Motor;..\..\frameWork\TIM;..\..\APP\BSP\Si24R1;..\..\frameWork\SPI;..\..\frameWork\I2C;..\..\APP\BSP\MPU6050;..\..\frameWork\filter;..\..\APP\BSP\flight;..\..\frameWork\IMU</IncludePath>
+              <IncludePath>..\..\CMSIS\Device\ST\STM32F1xx\Include;..\..\CMSIS\Include;..\..\APP;..\..\APP\FreeRTOS\include;..\..\APP\FreeRTOS\portable\RVDS\ARM_CM3;..\..\Drives\SYSTEM\delay;..\..\Drives\SYSTEM\sys;..\..\Drives\SYSTEM\sys1;..\..\Drives\SYSTEM\uart1;..\..\Drives\STM32HAL\STM32F1xx_HAL_Driver\Inc;..\..\APP\BSP\LED;..\..\frameWork;..\..\APP\BSP\IP53505;..\..\APP\task;..\..\frameWork\GPIO;..\..\APP\BSP\Motor;..\..\frameWork\TIM;..\..\APP\BSP\Si24R1;..\..\frameWork\SPI;..\..\frameWork\I2C;..\..\APP\BSP\MPU6050;..\..\frameWork\filter;..\..\APP\BSP\flight;..\..\frameWork\IMU;..\..\frameWork\PID</IncludePath>
             </VariousControls>
           </Cads>
           <Aads>
@@ -752,6 +752,21 @@
               <FileName>Com_imu.h</FileName>
               <FileType>5</FileType>
               <FilePath>..\..\frameWork\IMU\Com_imu.h</FilePath>
+            </File>
+          </Files>
+        </Group>
+        <Group>
+          <GroupName>PID</GroupName>
+          <Files>
+            <File>
+              <FileName>pid.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\frameWork\PID\pid.c</FilePath>
+            </File>
+            <File>
+              <FileName>pid.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\..\frameWork\PID\pid.h</FilePath>
             </File>
           </Files>
         </Group>

@@ -293,10 +293,15 @@ void connect_state(uint8_t res)
         retry_count++;
         if (retry_count >= MAX_RETRY_TIMES)
         {
+            // 只在"连接->失联"跳变时打印一次，用于区分失联路径还是整机复位
+            if(remote_state == REMOTE_CONNECTED)
+            {
+                myprintf("!! remote lost, thr=%d pit=%d rol=%d\r\n", remote_data.thr, remote_data.pit, remote_data.rol);
+            }
             remote_state = REMOTE_DISCONNECTED;
-            
+
             retry_count = 0;
-            
+
         }
 //        myprintf("%s\r\n",__func__);
     }
@@ -316,7 +321,7 @@ static uint8_t process_unlock(void)
     case MAX:
         if(remote_data.thr < 900)
         {
-            if(xTaskGetTickCount() - max_enter_time > 1000)
+            if(xTaskGetTickCount() - max_enter_time >= 1000)
             {
                 thr_state = LEAVE_MAX;
 

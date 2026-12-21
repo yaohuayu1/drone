@@ -1,5 +1,5 @@
 #include "taskall.h"
-Remote_Data remote_data = {0};
+Remote_Data remote_data = {.thr = 0, .pit = 500, .rol = 500, .yaw = 500, .fix_height = 0, .shutdown = 0};
 TaskHandle_t power_task_handle;
 void task_host_entry(void* arg)
 {
