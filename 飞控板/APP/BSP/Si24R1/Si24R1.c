@@ -369,6 +369,7 @@ void process_flight_state(void)
     switch(flight_state)
     {
         case IDLE:
+            remote_data.fix_height = 0;     // 未解锁前忽略定高键，同时清掉残留标志
             if(process_unlock() == 0)
             {
                 flight_state = NORMAL;
@@ -402,7 +403,6 @@ void process_flight_state(void)
         case FAIL:
             //处理失联，缓慢停止电机
             //TODO....
-            vTaskDelay(1);
             flight_state = IDLE;
             break;
         default:

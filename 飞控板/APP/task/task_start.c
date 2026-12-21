@@ -36,11 +36,11 @@ void task_start_entry(void* arg)
         }
     }
 }
-static TaskHandle_t TaskHandle_start; 
 void creat_task_start(void)
 {
     printf("%s\r\n",__func__);
-    xTaskCreate(task_start_entry, "start", 256, NULL, 4, &TaskHandle_start);
+    // 句柄必须存到 power_task_handle，task_host 里关机通知就是发给它的
+    xTaskCreate(task_start_entry, "start", 256, NULL, 4, &power_task_handle);
 }
 
 

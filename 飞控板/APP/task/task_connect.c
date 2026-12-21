@@ -19,7 +19,11 @@ void task_host_entry(void* arg)
             // Int_IP5305T_shutdown();
 
             // 使用freeRTOS直接任务通知 => 通知电源任务 => 执行关机
-            xTaskNotifyGive(power_task_handle);
+            if (power_task_handle != NULL)
+            {
+                xTaskNotifyGive(power_task_handle);
+            }
+            remote_data.shutdown = 0;   // 处理完清零，避免丢包时重复触发
         }
         //处理飞机飞行状态
         process_flight_state();

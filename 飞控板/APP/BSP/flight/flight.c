@@ -62,17 +62,29 @@ void flight_pid_process(void)
 
   PID_Calc_Chain(&pitch_pid, &groy_y_pid);
   //myprintf(":%.2f,%.2f\n", groy_y_pid.err, groy_y_pid.output);
-  roll_pid.target = (remote_data.pit - 500) / 50.0;
-  roll_pid.measure = euler_angle.pitch;
-  groy_x_pid.measure = gyro_accel_data.gyro.gyro_y * 2000.0 / 32768.0;
+  roll_pid.target = (remote_data.rol - 500) / 50.0;
+  roll_pid.measure = euler_angle.roll;
+  groy_x_pid.measure = gyro_accel_data.gyro.gyro_x * 2000.0 / 32768.0;
 
   PID_Calc_Chain(&roll_pid, &groy_x_pid);
 
 }
 
 
+// clamp float speed into [0, max] before converting to int16, avoid overflow wrap
+static int16_t motor_speed_clamp(float speed, float max_speed)
+{
+    if (speed > max_speed) speed = max_speed;
+    if (speed < 0.0f) speed = 0.0f;
+    return (int16_t)speed;
+}
+
 void flight_motor_control(void)
 {
+    float thr = (float)remote_data.thr;
+    float y = groy_y_pid.output;
+    float x = groy_x_pid.output;
+
     switch(flight_state)
     {
       case IDLE:
@@ -82,22 +94,23 @@ void flight_motor_control(void)
         right_bottom_motor.speed = 0;
         break;
       case NORMAL:
-        left_top_motor.speed = remote_data.thr + groy_y_pid.output - groy_x_pid.output;
-        left_bottom_motor.speed = remote_data.thr - groy_y_pid.output - groy_x_pid.output;
-        right_top_motor.speed = remote_data.thr + groy_y_pid.output + groy_x_pid.output;
-        right_bottom_motor.speed = remote_data.thr - groy_y_pid.output + groy_x_pid.output; 
+      case FIX_HEIGHT:
+        // FIX_HEIGHT has no altitude control yet: reuse NORMAL mixing so speed is not frozen
+        left_top_motor.speed = motor_speed_clamp(thr + y - x, 600);
+        left_bottom_motor.speed = motor_speed_clamp(thr - y - x, 600);
+        right_top_motor.speed = motor_speed_clamp(thr + y + x, 600);
+        right_bottom_motor.speed = motor_speed_clamp(thr - y + x, 600);
         break;
-        case FIX_HEIGHT:
-            break;
-        case FAIL:
-            break;
+      case FAIL:
+        left_top_motor.speed = 0;
+        left_bottom_motor.speed = 0;
+        right_top_motor.speed = 0;
+        right_bottom_motor.speed = 0;
+        break;
         default:
             break;
     }
-    left_top_motor.speed = Speed_limit(left_top_motor.speed, 600, 0);
-    left_bottom_motor.speed = Speed_limit(left_bottom_motor.speed, 600, 0);
-    right_top_motor.speed = Speed_limit(right_top_motor.speed, 600, 0);
-    right_bottom_motor.speed = Speed_limit(right_bottom_motor.speed, 600, 0);
+    // speed already clamped to [0, 600] by motor_speed_clamp
 
     // 安全限制 => 当油门低�?50时强制停桨（与教程一致，避免解锁瞬间PID输出顶起电机�?
     if (remote_data.thr < 50)
