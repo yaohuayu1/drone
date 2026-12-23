@@ -336,7 +336,7 @@
               <MiscControls></MiscControls>
               <Define>USE_HAL_DRIVER,STM32F103xB</Define>
               <Undefine></Undefine>
-              <IncludePath>..\..\CMSIS\Device\ST\STM32F1xx\Include;..\..\CMSIS\Include;..\..\APP;..\..\APP\FreeRTOS\include;..\..\APP\FreeRTOS\portable\RVDS\ARM_CM3;..\..\Drives\SYSTEM\delay;..\..\Drives\SYSTEM\sys;..\..\Drives\SYSTEM\sys1;..\..\Drives\SYSTEM\uart1;..\..\Drives\STM32HAL\STM32F1xx_HAL_Driver\Inc;..\..\APP\BSP\LED;..\..\frameWork;..\..\APP\BSP\IP53505;..\..\APP\task;..\..\frameWork\GPIO;..\..\APP\BSP\Motor;..\..\frameWork\TIM;..\..\APP\BSP\Si24R1;..\..\frameWork\SPI;..\..\frameWork\I2C;..\..\APP\BSP\MPU6050;..\..\frameWork\filter;..\..\APP\BSP\flight;..\..\frameWork\IMU;..\..\frameWork\PID</IncludePath>
+              <IncludePath>..\..\CMSIS\Device\ST\STM32F1xx\Include;..\..\CMSIS\Include;..\..\APP;..\..\APP\FreeRTOS\include;..\..\APP\FreeRTOS\portable\RVDS\ARM_CM3;..\..\Drives\SYSTEM\delay;..\..\Drives\SYSTEM\sys;..\..\Drives\SYSTEM\sys1;..\..\Drives\SYSTEM\uart1;..\..\Drives\STM32HAL\STM32F1xx_HAL_Driver\Inc;..\..\APP\BSP\LED;..\..\frameWork;..\..\APP\BSP\IP53505;..\..\APP\task;..\..\frameWork\GPIO;..\..\APP\BSP\Motor;..\..\frameWork\TIM;..\..\APP\BSP\Si24R1;..\..\frameWork\SPI;..\..\frameWork\I2C;..\..\APP\BSP\MPU6050;..\..\frameWork\filter;..\..\APP\BSP\flight;..\..\frameWork\IMU;..\..\frameWork\PID;..\..\APP\BSP\fix_height</IncludePath>
             </VariousControls>
           </Cads>
           <Aads>
@@ -767,6 +767,56 @@
               <FileName>pid.h</FileName>
               <FileType>5</FileType>
               <FilePath>..\..\frameWork\PID\pid.h</FilePath>
+            </File>
+          </Files>
+        </Group>
+        <Group>
+          <GroupName>app/fix_height</GroupName>
+          <Files>
+            <File>
+              <FileName>vl53l1_platform.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\APP\BSP\fix_height\vl53l1_platform.c</FilePath>
+            </File>
+            <File>
+              <FileName>vl53l1_platform.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\..\APP\BSP\fix_height\vl53l1_platform.h</FilePath>
+            </File>
+            <File>
+              <FileName>vl53l1_types.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\..\APP\BSP\fix_height\vl53l1_types.h</FilePath>
+            </File>
+            <File>
+              <FileName>VL53L1X.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\APP\BSP\fix_height\VL53L1X.c</FilePath>
+            </File>
+            <File>
+              <FileName>VL53L1X.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\..\APP\BSP\fix_height\VL53L1X.h</FilePath>
+            </File>
+            <File>
+              <FileName>VL53L1X_api.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\APP\BSP\fix_height\VL53L1X_api.c</FilePath>
+            </File>
+            <File>
+              <FileName>VL53L1X_api.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\..\APP\BSP\fix_height\VL53L1X_api.h</FilePath>
+            </File>
+            <File>
+              <FileName>VL53L1X_calibration.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\APP\BSP\fix_height\VL53L1X_calibration.c</FilePath>
+            </File>
+            <File>
+              <FileName>VL53L1X_calibration.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\..\APP\BSP\fix_height\VL53L1X_calibration.h</FilePath>
             </File>
           </Files>
         </Group>
