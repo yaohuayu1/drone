@@ -9,14 +9,15 @@ void task_ctrl_entry(void* arg)
     TickType_t xLastWakeTime = xTaskGetTickCount();
     while(1)
     {
-        //第一步，算欧拉角
-        flight_get_data();
-        
-        //第二部，根据欧拉角进行pid计算
-        flight_pid_process();
-
-        //
+        uint8_t was_ready = flight_imu_ready();
+        if (flight_get_data())
+        {
+            flight_pid_process();
+        }
+        // 即使 IMU 失败，仍要执行失联、停桨和故障保护。
         flight_motor_control();
+        if (was_ready && !flight_imu_ready())
+            myprintf("MPU6050 read fault, motors locked until reset\r\n");
         vTaskDelayUntil(&xLastWakeTime, 6);
     }
 }

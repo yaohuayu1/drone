@@ -103,10 +103,7 @@ typedef struct
     float yaw;
     float roll;
 } Euler_struct;
-void mpu6050_Read_Reg(uint8_t reg, uint8_t *data);
-void mpu6050_Write_Reg(uint8_t reg, uint8_t data);
-void mpu6050_init(void);
-void mpu6050_Groy_Get(Gyro_struct *groy);
-void mpu6050_Accel_Get(Accel_struct *accel);
-void mpu6050_Get_Data(Groy_Accel_struct *data);
+// 1: 成功，0: 失败（失败时不发布不完整的数据）
+uint8_t mpu6050_init(void);
+uint8_t mpu6050_Get_Data(Groy_Accel_struct *data);
 #endif

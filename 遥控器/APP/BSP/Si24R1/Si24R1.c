@@ -3,8 +3,9 @@ uint8_t TX_ADDRESS[TX_ADR_WIDTH] = {0x0A, 0x01, 0x06, 0x1E, 0x01}; // 定义一个静
 // SPI读写一个字节 => 写入的字节是传入的参数  读取的字节是返回值
 static uint8_t SPI_RW(uint8_t byte)
 {
-    uint8_t rx_data;
-    HAL_SPI_TransmitReceive(&hspi1, &byte, &rx_data, 1, 1000);
+    uint8_t rx_data = 0;
+    if (HAL_SPI_TransmitReceive(&hspi1, &byte, &rx_data, 1, 2) != HAL_OK)
+        return 0;
     return rx_data;
 }
 /********************************************************
@@ -149,9 +150,17 @@ uint8_t Si24R1_TXPacket(uint8_t* txbuf)
     Si24R1_Write_Buf(WR_TX_PLOAD, txbuf, TX_PLOAD_WIDTH); //写数据到TX BUF  32字节
     CE_HIGH();
 
-    state = Si24R1_Read_Reg(STATUS); //读取状态寄存器的值
+    TickType_t start = xTaskGetTickCount();
+    state = Si24R1_Read_Reg(STATUS);
     while((state & TX_DS) == 0 && (state & MAX_RT) == 0)
     {
+        if (xTaskGetTickCount() - start >= pdMS_TO_TICKS(10))
+        {
+            CE_LOW();
+            Si24R1_Write_Reg(FLUSH_TX, 0xff);
+            Si24R1_Write_Reg(SI24R1_WRITE_REG + STATUS, TX_DS | MAX_RT);
+            return 1;
+        }
         state = Si24R1_Read_Reg(STATUS);
     }
     Si24R1_Write_Reg(SI24R1_WRITE_REG + STATUS, state);
@@ -261,7 +270,9 @@ uint8_t transmit[TX_PLOAD_WIDTH] = {0};
     transmit[15] = (sum >> 8) & 0xFF;
     transmit[16] = sum  & 0xFF;
 
-    myprintf(":%d,%d,%d,%d\n", romote.thr, romote.yaw, romote.pit, romote.rol);
+    // 发送前记录本帧实际按键，避免打印已经清零的事件。
+    myprintf(":%d,%d,%d,%d,%d,%d\n", romote.thr, romote.yaw, romote.pit,
+             romote.rol, transmit[11], transmit[12]);
     Si24R1_TXPacket(transmit);
     // 3. 恢复到RX模式
     Si24R1_RX_Mode();

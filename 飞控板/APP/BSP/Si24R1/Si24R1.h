@@ -16,7 +16,21 @@
 // 选择使用的射频通道
 #define CHANNEL 40
 #define TX_ADR_WIDTH 5    // 5字节宽度的发送/接收地址
-#define TX_PLOAD_WIDTH 32 // 数据通道有效数据宽度
+// 两端保持一致。默认兼容原遥控器，设为 1 时与第 09 课原版互通。
+#ifndef USE_LESSON09_RADIO
+#define USE_LESSON09_RADIO 0
+#endif
+#if USE_LESSON09_RADIO
+#define TX_PLOAD_WIDTH 17
+#define FRAME_HEAD_CHECK_1 's'
+#define FRAME_HEAD_CHECK_2 'g'
+#define FRAME_HEAD_CHECK_3 'g'
+#else
+#define TX_PLOAD_WIDTH 32
+#define FRAME_HEAD_CHECK_1 'c'
+#define FRAME_HEAD_CHECK_2 'l'
+#define FRAME_HEAD_CHECK_3 'l'
+#endif
 
 //********************************************************************************************************************//
 // SPI(SI24R1) commands
@@ -61,13 +75,14 @@
 #define RX_DR 0x40 /**/
 #define TX_DS 0x20
 #define MAX_RT 0x10
-#define FRAME_HEAD_CHECK_1 'c'
-#define FRAME_HEAD_CHECK_2 'l'
-#define FRAME_HEAD_CHECK_3 'l'
-// 连续接收失败阈值：10次约60ms太敏感，电机启动的瞬时压降/干扰就会误判失联
-// 改为100 => 允许约600ms的短暂失联
-#define MAX_RETRY_TIMES 100
-
+// 本板保留原来的抗干扰时限。教程格式采用原版 10 个周期的失联时限。
+#if USE_LESSON09_RADIO
+#define REMOTE_TIMEOUT_MS 60U
+#else
+#define REMOTE_TIMEOUT_MS 600U
+#endif
+#define UNLOCK_FRAME_GAP_MS 60U
+#define THR_MOTOR_START 50
 
 uint8_t Si24R1_Write_Reg(uint8_t reg, uint8_t value);
 uint8_t Si24R1_Write_Buf(uint8_t reg, uint8_t *pbuf, uint8_t size);
@@ -80,6 +95,6 @@ uint8_t Si24R1_TXPacket(uint8_t *txbuf);
 
 void Si24R1_init(void);
 uint8_t receive_data(void);
-void connect_state(uint8_t res);
-void process_flight_state(void);
+uint8_t remote_link_fresh(void);
+void process_flight_state(uint8_t receive_result);
 #endif

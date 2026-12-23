@@ -16,7 +16,21 @@
 // 选择使用的射频通道
 #define CHANNEL 40
 #define TX_ADR_WIDTH 5    // 5字节宽度的发送/接收地址
-#define TX_PLOAD_WIDTH 32 // 数据通道有效数据宽度
+// 两端保持一致。默认兼容原遥控器，设为 1 时与第 09 课原版互通。
+#ifndef USE_LESSON09_RADIO
+#define USE_LESSON09_RADIO 0
+#endif
+#if USE_LESSON09_RADIO
+#define TX_PLOAD_WIDTH 17
+#define FRAME_HEAD_CHECK_1 's'
+#define FRAME_HEAD_CHECK_2 'g'
+#define FRAME_HEAD_CHECK_3 'g'
+#else
+#define TX_PLOAD_WIDTH 32
+#define FRAME_HEAD_CHECK_1 'c'
+#define FRAME_HEAD_CHECK_2 'l'
+#define FRAME_HEAD_CHECK_3 'l'
+#endif
 
 //********************************************************************************************************************//
 // SPI(SI24R1) commands

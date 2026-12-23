@@ -1,10 +1,15 @@
 #include "Si24R1.h"
 uint8_t TX_ADDRESS[TX_ADR_WIDTH] = {0x0A, 0x01, 0x06, 0x1E, 0x01}; // 定义一个静态发送地址
 // SPI读写一个字节 => 写入的字节是传入的参数  读取的字节是返回值
+static uint8_t spi_error;
 static uint8_t SPI_RW(uint8_t byte)
 {
-    uint8_t rx_data;
-    HAL_SPI_TransmitReceive(&hspi1, &byte, &rx_data, 1, 1000);
+    uint8_t rx_data = 0;
+    if (HAL_SPI_TransmitReceive(&hspi1, &byte, &rx_data, 1, 2) != HAL_OK)
+    {
+        spi_error = 1;
+        return 0;
+    }
     return rx_data;
 }
 /********************************************************
@@ -123,19 +128,13 @@ void Si24R1_TX_Mode(void)
 
 uint8_t Si24R1_RXPacket(uint8_t* rxbuf)
 {
-    uint8_t state;
-    state = Si24R1_Read_Reg(STATUS);
-    Si24R1_Write_Reg(SI24R1_WRITE_REG + STATUS,state);
-
-    if(state & RX_DR)
-    {
-        Si24R1_Read_Buf(RD_RX_PLOAD, rxbuf, TX_PLOAD_WIDTH); //读取数据
-        Si24R1_Write_Reg(FLUSH_RX, 0xff);
-        return 0;
-    }
-    return 1;
+    // 读完一帧后保留排队的按键帧。RX_DR 清除后仍须检查 FIFO。
+    spi_error = 0;
+    if ((Si24R1_Read_Reg(FIFO_STATUS) & 0x01) || spi_error) return 1;
+    Si24R1_Read_Buf(RD_RX_PLOAD, rxbuf, TX_PLOAD_WIDTH);
+    Si24R1_Write_Reg(SI24R1_WRITE_REG + STATUS, RX_DR);
+    return spi_error;
 }
-
 /********************************************************
 函数功能：发送一个数据包
 入口参数：txbuf:要发送的数据
@@ -218,6 +217,7 @@ void Si24R1_init(void)
     }
 
     // 设置默认的状态为接收模式  => 每次发送数据的时候  切换到发送状态 
+    Si24R1_Write_Reg(FLUSH_RX, 0xff);
     Si24R1_RX_Mode();
 
     myprintf("SI24R1 Init Success!\r\n");
@@ -230,183 +230,123 @@ void Si24R1_init(void)
              si24r1_buf[0], si24r1_buf[1], si24r1_buf[2], si24r1_buf[3], si24r1_buf[4]);
 }
 
-uint8_t rx_buff[TX_PLOAD_WIDTH] = {0};
-//重发次数
-uint8_t retry_count = 0;
 Remote_State remote_state = REMOTE_DISCONNECTED;
 extern Flight_State flight_state;
-Thr_state thr_state = FREE;
 extern Remote_Data remote_data;
-uint32_t max_enter_time = 0;
-uint32_t min_enter_time = 0;
-/**
- * @brief 接收遥控器发送的遥控数据 => 解析为结构体
- *
- * @return uint8_t 0:校验通过 是正常的数据 1:没收到数据 或者 校验失败
- */
+static Remote_Data packet;
+static Thr_state thr_state = FREE;
+static TickType_t phase_start;
+static TickType_t last_rx;
+
+uint8_t remote_link_fresh(void)
+{
+    return remote_state == REMOTE_CONNECTED &&
+           xTaskGetTickCount() - last_rx < pdMS_TO_TICKS(REMOTE_TIMEOUT_MS);
+}
+
+// 只发布通过帧头、校验和、通道范围检查的完整数据。
 uint8_t receive_data(void)
 {
-    memset(rx_buff, 0, TX_PLOAD_WIDTH);
-    Si24R1_RXPacket(rx_buff);
-        // 1. 帧头校验
-    if (rx_buff[0] != FRAME_HEAD_CHECK_1 || rx_buff[1] != FRAME_HEAD_CHECK_2 || rx_buff[2] != FRAME_HEAD_CHECK_3)
-    {
-        return 1;
-    }
+    uint8_t buf[TX_PLOAD_WIDTH];
     uint32_t sum = 0;
-    uint32_t sum_receive = 0;
-    for (int i = 0; i < 13;i++)
-    {
-        sum += rx_buff[i];
-    }
-    sum_receive = (rx_buff[13] << 24) | (rx_buff[14] << 16) | (rx_buff[15] << 8) | (rx_buff[16]);
+    if (Si24R1_RXPacket(buf) != 0) return 1;
+    if (buf[0] != FRAME_HEAD_CHECK_1 || buf[1] != FRAME_HEAD_CHECK_2 ||
+        buf[2] != FRAME_HEAD_CHECK_3) return 1;
+    for (unsigned i = 0; i < 13; ++i) sum += buf[i];
+    if (sum != (((uint32_t)buf[13] << 24) | ((uint32_t)buf[14] << 16) |
+                ((uint32_t)buf[15] << 8) | buf[16])) return 1;
 
-    if(sum != sum_receive)
-    {
-        return 1;
-    }
-    // 3. 保存数据
-    remote_data.thr = (rx_buff[3] << 8) | rx_buff[4];
-    remote_data.yaw = (rx_buff[5] << 8) | rx_buff[6];
-    remote_data.pit = (rx_buff[7] << 8) | rx_buff[8];
-    remote_data.rol = (rx_buff[9] << 8) | rx_buff[10];
-    remote_data.shutdown = rx_buff[11];
-    remote_data.fix_height = rx_buff[12];
-
-    //myprintf(":%d,%d,%d,%d,%d,%d\n", remote_data.thr, remote_data.yaw, remote_data.pit, remote_data.rol, remote_data.shutdown, remote_data.fix_height);
-
+    packet.thr = (buf[3] << 8) | buf[4];
+    packet.yaw = (buf[5] << 8) | buf[6];
+    packet.pit = (buf[7] << 8) | buf[8];
+    packet.rol = (buf[9] << 8) | buf[10];
+    packet.shutdown = buf[11];
+    packet.fix_height = buf[12];
+    if ((uint16_t)packet.thr > 1000 || (uint16_t)packet.yaw > 1000 ||
+        (uint16_t)packet.pit > 1000 || (uint16_t)packet.rol > 1000 ||
+        packet.shutdown > 1 || packet.fix_height > 1) return 1;
     return 0;
 }
 
-void connect_state(uint8_t res)
+// 只有新帧才能推进解锁，最后一帧也必须仍处在停桨区。
+static void process_unlock(TickType_t now)
 {
-    if (res == 0)
-    {
-        // 接收数据成功一次 即为连接成功
-        // 此处使用的全局变量 只有当前一个地方会修改 LED灯控任务当中是读取使用
-        remote_state = REMOTE_CONNECTED;
-        retry_count = 0;
-    }
-    else if (res == 1)
-    {
-        // 接收数据失败 即为
-        retry_count++;
-        if (retry_count >= MAX_RETRY_TIMES)
-        {
-            // 只在"连接->失联"跳变时打印一次，用于区分失联路径还是整机复位
-            if(remote_state == REMOTE_CONNECTED)
-            {
-                myprintf("!! remote lost, thr=%d pit=%d rol=%d\r\n", remote_data.thr, remote_data.pit, remote_data.rol);
-            }
-            remote_state = REMOTE_DISCONNECTED;
-
-            retry_count = 0;
-
-        }
-//        myprintf("%s\r\n",__func__);
-    }
-}
-static uint8_t process_unlock(void)
-{
-    //考虑安全性    最终状态应该为油门为0
     switch (thr_state)
     {
     case FREE:
-        if(remote_data.thr >= 900)
+        if (remote_data.thr >= 900)
         {
             thr_state = MAX;
-            max_enter_time = xTaskGetTickCount();
+            phase_start = now;
         }
         break;
     case MAX:
-        if(remote_data.thr < 900)
-        {
-            if(xTaskGetTickCount() - max_enter_time >= 1000)
-            {
-                thr_state = LEAVE_MAX;
-
-            }
-            else
-            {
-                thr_state = FREE;
-            }
-        }
+        if (remote_data.thr < 900)
+            thr_state = now - phase_start >= pdMS_TO_TICKS(1000) ? LEAVE_MAX : FREE;
         break;
     case LEAVE_MAX:
-        if(remote_data.thr <= 100)
+        if (remote_data.thr < THR_MOTOR_START)
         {
             thr_state = MIN;
-            min_enter_time = xTaskGetTickCount();
+            phase_start = now;
         }
         break;
     case MIN:
-        if(xTaskGetTickCount() - min_enter_time <= 1000)
+        if (remote_data.thr >= THR_MOTOR_START)
+            thr_state = FREE;
+        else if (now - phase_start >= pdMS_TO_TICKS(1000))
         {
-            if(remote_data.thr > 100)
-            {
-                thr_state = FREE;
-            }
+            flight_state = NORMAL;
+            thr_state = FREE;
         }
-        else
-        {
-            thr_state = UNLOCK;
-        }
-        break;
-    case UNLOCK:
         break;
     default:
+        thr_state = FREE;
         break;
     }
-    if(thr_state == UNLOCK)
-    {
-        return 0;
-    }
-    return 1;
 }
 
-void process_flight_state(void)
+// 通信任务在短临界区内调用，SPI 和打印均放在临界区外。
+void process_flight_state(uint8_t receive_result)
 {
-    switch(flight_state)
+    TickType_t now = xTaskGetTickCount();
+    TickType_t gap = now - last_rx;
+    if (gap >= pdMS_TO_TICKS(UNLOCK_FRAME_GAP_MS))
+        thr_state = FREE;
+    if (remote_state == REMOTE_CONNECTED && gap >= pdMS_TO_TICKS(REMOTE_TIMEOUT_MS))
     {
-        case IDLE:
-            remote_data.fix_height = 0;     // 未解锁前忽略定高键，同时清掉残留标志
-            if(process_unlock() == 0)
-            {
-                flight_state = NORMAL;
-                thr_state = FREE;
-            } 
-            break;
-        case NORMAL:
-            //判断进入定高
-            if(remote_data.fix_height == 1)
-            {
-                flight_state = FIX_HEIGHT;
-                remote_data.fix_height = 0;
-            }
-            if(remote_state == REMOTE_DISCONNECTED)
-            {
-                flight_state = FAIL;
-            }
-            break;
-        case FIX_HEIGHT:
-            //取消定高
-            if(remote_data.fix_height == 1)
-            {
-                flight_state = NORMAL;
-                remote_data.fix_height = 0;
-            }
-            if(remote_state == REMOTE_DISCONNECTED)
-            {
-                flight_state = FAIL;
-            }
-            break;        
-        case FAIL:
-            //处理失联，缓慢停止电机
-            //TODO....
-            flight_state = IDLE;
-            break;
-        default:
-            break;
+        remote_state = REMOTE_DISCONNECTED;
+        remote_data.thr = 0;
+        remote_data.pit = remote_data.rol = remote_data.yaw = 500;
+        remote_data.fix_height = remote_data.shutdown = 0;
+        flight_state = FAIL;
+        thr_state = FREE;
+        return;
     }
-}
+    if (flight_state == FAIL)
+        flight_state = IDLE;
+    if (!flight_imu_ready())
+    {
+        flight_state = IDLE;
+        thr_state = FREE;
+    }
+    if (receive_result != 0) return;
 
+    last_rx = now;
+    remote_state = REMOTE_CONNECTED;
+    remote_data = packet;
+    if (remote_data.shutdown && remote_data.thr < THR_MOTOR_START)
+    {
+        flight_state = IDLE;
+        thr_state = FREE;
+    }
+    else if (flight_state == IDLE)
+    {
+        if (flight_imu_ready()) process_unlock(now);
+    }
+    else if (remote_data.fix_height)
+    {
+        flight_state = (flight_state == NORMAL) ? FIX_HEIGHT : NORMAL;
+    }
+    remote_data.fix_height = 0;
+}

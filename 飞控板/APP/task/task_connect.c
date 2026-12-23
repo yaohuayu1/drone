@@ -1,6 +1,7 @@
 #include "taskall.h"
 Remote_Data remote_data = {.thr = 0, .pit = 500, .rol = 500, .yaw = 500, .fix_height = 0, .shutdown = 0};
 TaskHandle_t power_task_handle;
+extern Flight_State flight_state;
 void task_host_entry(void* arg)
 {
     myprintf("%s\r\n",__FUNCTION__);
@@ -11,23 +12,18 @@ void task_host_entry(void* arg)
     while(1)
     {
         res = receive_data();
-        connect_state(res);
-        // 3. 处理关机命令
-        if (remote_data.shutdown == 1)
+        taskENTER_CRITICAL();
+        process_flight_state(res);
+        taskEXIT_CRITICAL();
+        if (flight_state == FAIL)
+            myprintf("!! remote lost, motors locked\r\n");
+        if (remote_data.shutdown)
         {
-            // 使用Int_IP5305T_shutdown 关机  功能可以实现  但是项目结构比较奇怪
-            // Int_IP5305T_shutdown();
-
-            // 使用freeRTOS直接任务通知 => 通知电源任务 => 执行关机
-            if (power_task_handle != NULL)
-            {
+            // 仅在停桨区响应关机，避免飞行中误触直接断电。
+            remote_data.shutdown = 0;
+            if (remote_data.thr < THR_MOTOR_START && power_task_handle != NULL)
                 xTaskNotifyGive(power_task_handle);
-            }
-            remote_data.shutdown = 0;   // 处理完清零，避免丢包时重复触发
         }
-        //处理飞机飞行状态
-        process_flight_state();
-        
         vTaskDelayUntil(&xLastWakeTime, 6);
     }
 }

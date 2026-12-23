@@ -7,7 +7,14 @@ void task_connect_entry(void* arg)
     while(1)
     {
         connect_task();
-        vTaskDelayUntil(&xLastWakeTime, 6);
+        // 故障超时后不能连续补发，给低优先级的按键/摇杆任务留出时间。
+        if (xTaskGetTickCount() - xLastWakeTime >= pdMS_TO_TICKS(6))
+        {
+            vTaskDelay(1);
+            xLastWakeTime = xTaskGetTickCount();
+        }
+        else
+            vTaskDelayUntil(&xLastWakeTime, pdMS_TO_TICKS(6));
     }
 }
 static TaskHandle_t TaskHandle_listen; 

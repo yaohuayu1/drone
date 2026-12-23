@@ -3,9 +3,6 @@
 #include "sys.h"
 #include "KEY.h"
 #include "Joystick.h"
-#define FRAME_HEAD_CHECK_1 'c'
-#define FRAME_HEAD_CHECK_2 'l'
-#define FRAME_HEAD_CHECK_3 'l'
 typedef struct 
 {
     int16_t thr;

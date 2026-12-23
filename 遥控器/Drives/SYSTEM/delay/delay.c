@@ -50,3 +50,9 @@ void HAL_Delay(uint32_t nms)
 {
     delay_ms(nms);
 }
+
+// SysTick 由 FreeRTOS 驱动，默认的 HAL uwTick 不再自增。
+uint32_t HAL_GetTick(void)
+{
+    return (uint32_t)xTaskGetTickCount();
+}

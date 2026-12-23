@@ -1,7 +1,7 @@
 #include "datadeal.h"
 
 Joystick_Struct joystick = {0};
-Remote_Struct romote = {0};
+Remote_Struct romote = {.thr = 0, .yaw = 500, .pit = 500, .rol = 500};
 // 区分一下摇杆的控制值和按键的微调值
 int16_t key_pit_offset = 0;  // 往前飞是正
 int16_t key_roll_offset = 0; // 往右飞是正
@@ -26,33 +26,40 @@ int16_t Com_init(int16_t value,int16_t min,int16_t max)
     return result;
 }
 
+// 校准直接使用原始读数，避免上一次零偏及限幅进入本次平均值。
+static void read_sticks(Joystick_Struct *stick)
+{
+    Joystick_get(stick);
+    stick->thr = 1000 - stick->thr * 1000 / 4095;
+    stick->yaw = 1000 - stick->yaw * 1000 / 4095;
+    stick->pit = 1000 - stick->pit * 1000 / 4095;
+    stick->rol = 1000 - stick->rol * 1000 / 4095;
+}
+
 void calibrate_joystick(void)
 {
-        // 零偏校准的逻辑就是减去零偏的值
-    // 首先清空掉按键的微调值
-    key_pit_offset = 0;
-    key_roll_offset = 0;
-    // 多次读取求平均值
-    int16_t thr_sum = 0;
-    int16_t yaw_sum = 0;
-    int16_t pit_sum = 0;
-    int16_t rol_sum = 0;
-    for (uint8_t i = 0; i < 10; i++)
+    Joystick_Struct raw;
+    int32_t thr = 0, yaw = 0, pit = 0, rol = 0;
+    for (unsigned i = 0; i < 10; ++i)
     {
-        Joystick_data_deal();
-        thr_sum += joystick.thr - 0;
-        yaw_sum += joystick.yaw - 500;
-        pit_sum += joystick.pit - 500;
-        rol_sum += joystick.rol - 500;
-        vTaskDelay(10);
+        read_sticks(&raw);
+        // 高油门误长按时不要重设零点或清空已有微调。
+        if (raw.thr > 100) return;
+        thr += raw.thr;
+        yaw += raw.yaw - 500;
+        pit += raw.pit - 500;
+        rol += raw.rol - 500;
+        vTaskDelay(pdMS_TO_TICKS(10));
     }
-
-    // 零偏校准的偏移值没有累加的效果  会造成两次校准退回的情况
-    thr_offset += thr_sum / 10;
-    yaw_offset += yaw_sum / 10;
-    pit_offset += pit_sum / 10;
-    rol_offset += rol_sum / 10;
+    taskENTER_CRITICAL();
+    key_pit_offset = key_roll_offset = 0;
+    thr_offset = thr / 10;
+    yaw_offset = yaw / 10;
+    pit_offset = pit / 10;
+    rol_offset = rol / 10;
+    taskEXIT_CRITICAL();
 }
+
 void Key_data_deal(void)
 {
     Key_state state = Key_get_state();
@@ -68,13 +75,13 @@ void Key_data_deal(void)
     }
     else if(state == KEY_LEFT)
     {
-        //横滚角+
-        key_roll_offset += 10;
+        // 向左微调，横滚目标减小
+        key_roll_offset -= 10;
     }
     else if(state == KEY_RIGHT)
     {
-        //横滚角-
-        key_roll_offset -= 10;
+        // 向右微调，横滚目标增大
+        key_roll_offset += 10;
     }
     else if(state == KEY_LEFT_UP)
     {
@@ -96,15 +103,7 @@ void Key_data_deal(void)
 void Joystick_data_deal(void)
 {
     taskENTER_CRITICAL();
-    Joystick_get(&joystick);
-
-    // 理论上  摇杆的任务运行到这一行  有可能跳转到按键任务的 => 会出现按键任务使用的摇杆数据没有经过处理
-    // 2. 处理范围和极性  想要使用的范围值0-1000 => ADC的范围是0-4095
-    joystick.thr = 1000-(joystick.thr * 1000 / 4095);
-    joystick.yaw = 1000-(joystick.yaw * 1000 / 4095);
-    joystick.pit = 1000-(joystick.pit * 1000 / 4095);
-    joystick.rol = 1000-(joystick.rol * 1000 / 4095);
-
+    read_sticks(&joystick);
     // 3. 处理零偏校准
     joystick.thr -= thr_offset;
     joystick.yaw -= yaw_offset;
@@ -119,12 +118,12 @@ void Joystick_data_deal(void)
     joystick.pit = Com_init(joystick.pit, 0, 1000);
     joystick.rol = Com_init(joystick.rol, 0, 1000);
 
-    taskEXIT_CRITICAL();
 
     romote.thr = joystick.thr;
     romote.yaw = joystick.yaw;
     romote.pit = joystick.pit;
     romote.rol = joystick.rol;
+    taskEXIT_CRITICAL();
     // myprintf(":%d,%d,%d,%d\n", joystick.thr, joystick.yaw, joystick.pit, joystick.rol);
     
 }
