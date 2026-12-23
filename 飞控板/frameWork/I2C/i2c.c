@@ -55,7 +55,7 @@ void I2C1_Init(void)
   /* USER CODE END I2C1_Init 2 */
 
 }
-void I2C2_Init(void)
+uint8_t I2C2_Init(void)
 {
 
   /* USER CODE BEGIN I2C2_Init 0 */
@@ -74,11 +74,9 @@ void I2C2_Init(void)
   hi2c2.Init.OwnAddress2 = 0;
   hi2c2.Init.GeneralCallMode = I2C_GENERALCALL_DISABLE;
   hi2c2.Init.NoStretchMode = I2C_NOSTRETCH_DISABLE;
-  if (HAL_I2C_Init(&hi2c2) != HAL_OK)
-  {
-    Error_Handler();
-  }
   /* USER CODE BEGIN I2C2_Init 2 */
+  /* The optional range sensor must not disable interrupts on failure. */
+  return HAL_I2C_Init(&hi2c2) == HAL_OK;
 
   /* USER CODE END I2C2_Init 2 */
 

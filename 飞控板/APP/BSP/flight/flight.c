@@ -13,9 +13,11 @@ PID_struct roll_pid = {.Kp = -7.0, .Ki = 0.0, .Kd = 0.0};
 PID_struct groy_x_pid = {.Kp = 3.0, .Ki = 0.0, .Kd = 0.5};
 PID_struct yaw_pid = {.Kp = -3.0f};
 PID_struct groy_z_pid = {.Kp = -5.0f};
-PID_struct fix_height_pid = {.Kp = 0.0, .Ki = 0.0, .Kd = 0.0};
+// Height error = measured mm - target mm. Bench defaults, tune on your airframe.
+#define HEIGHT_PWM_LIMIT 50.0f
+PID_struct fix_height_pid = {.Kp = -0.60f, .Ki = 0.0f, .Kd = 0.0f};
+uint16_t fix_height = 0;
 static volatile uint8_t imu_ready;
-extern uint16_t fix_height;
 uint8_t flight_imu_ready(void)
 {
     return imu_ready;
@@ -112,7 +114,7 @@ void flight_motor_control(void)
     if (z > YAW_MAX_PWM) z = YAW_MAX_PWM;
     if (z < -YAW_MAX_PWM) z = -YAW_MAX_PWM;
 
-    // FIX_HEIGHT is a mode indication only. Continue manual control in this mode.
+    // Height assist is added to manual throttle only inside the original motor gates.
     if (imu_ready && remote_link_fresh() && thr >= THR_MOTOR_START &&
         (flight_state == NORMAL || flight_state == FIX_HEIGHT))
     {
@@ -136,9 +138,51 @@ void flight_motor_control(void)
     motor_set_speed(&right_bottom_motor);
 }
 
-void flight_fix_height_pid_process(void)
+void flight_height_reset(void)
 {
-    fix_height_pid.target = fix_height;
-    fix_height_pid.measure = Int_VL53L1X_GetDistance();
-    PID_Calc(&fix_height_pid);
+    // Preserve the gains. Discard all control history between acquisitions.
+    fix_height = 0;
+    fix_height_pid.target = fix_height_pid.measure = 0.0f;
+    fix_height_pid.err = fix_height_pid.last_err = 0.0f;
+    fix_height_pid.integral = fix_height_pid.output = 0.0f;
+}
+
+static float height_limit(float value)
+{
+    if (value > HEIGHT_PWM_LIMIT) return HEIGHT_PWM_LIMIT;
+    if (value < -HEIGHT_PWM_LIMIT) return -HEIGHT_PWM_LIMIT;
+    return value;
+}
+
+// Called once per accepted sample. No I2C and no use of the 6 ms attitude period.
+void flight_fix_height_pid_process(uint16_t distance_mm, float dt_s)
+{
+    PID_struct *p = &fix_height_pid;
+    float pd, step, candidate;
+    if (distance_mm == 0)
+    {
+        flight_height_reset();
+        return;
+    }
+    if (fix_height == 0)
+    {
+        // Capture once. The first output and the first derivative are both zero.
+        flight_height_reset();
+        fix_height = distance_mm;
+        p->target = p->measure = (float)distance_mm;
+        return;
+    }
+    if (!(dt_s > 0.0f)) return;
+    p->measure = (float)distance_mm;
+    p->err = p->measure - p->target;
+    pd = p->Kp * p->err + p->Kd * (p->err - p->last_err) / dt_s;
+    // Here integral stores the signed I contribution in PWM units.
+    if (p->Ki == 0.0f) p->integral = 0.0f;
+    step = p->Ki * p->err * dt_s;
+    candidate = pd + p->integral + step;
+    if (!((candidate > HEIGHT_PWM_LIMIT && step > 0.0f) ||
+          (candidate < -HEIGHT_PWM_LIMIT && step < 0.0f)))
+        p->integral = height_limit(p->integral + step);
+    p->output = height_limit(pd + p->integral);
+    p->last_err = p->err;
 }

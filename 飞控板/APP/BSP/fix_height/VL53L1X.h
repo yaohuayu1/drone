@@ -9,16 +9,11 @@
 #include "gpiopin.h"
 #define VX_XSHUT_Pin GPIO_PIN_12
 #define VX_XSHUT_GPIO_Port GPIOB
-/**
- * @brief 初始化激光测距仪  完成寄存器的配置
- * 
- */
-void VL53L1X_Init(void);
+#define VL53L1X_PERIOD_MS 24U
 
-/**
- * @brief 读取激光测距仪的距离值
- * 
- */
-uint16_t Int_VL53L1X_GetDistance(void);
+// Only TOF_VALID supplies a new height. TOF_WAIT means no new frame yet.
+typedef enum { TOF_WAIT, TOF_VALID, TOF_INVALID, TOF_IO_ERROR } ToF_Status;
+uint8_t VL53L1X_Init(void);
+ToF_Status Int_VL53L1X_TryRead(uint16_t *mm);
 
 #endif // __INT_VL53L1X__

@@ -39,7 +39,7 @@ extern I2C_HandleTypeDef hi2c2;
 /* USER CODE END Private defines */
 
 void I2C1_Init(void);
-void I2C2_Init(void);
+uint8_t I2C2_Init(void);
 /* USER CODE BEGIN Prototypes */
 
 /* USER CODE END Prototypes */
@@ -49,4 +49,3 @@ void I2C2_Init(void);
 #endif
 
 #endif /* __I2C_H__ */
-

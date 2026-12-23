@@ -1,61 +1,169 @@
 #include "taskall.h"
+
 extern Flight_State flight_state;
-uint16_t fix_height = 0;
-static uint8_t height_flag = 0;
+extern Remote_Data remote_data;
 
-void task_ctrl_entry(void* arg)
+#define HEIGHT_ACQUIRE_MS   150U
+#define HEIGHT_STALE_MS     (3U * VL53L1X_PERIOD_MS)
+
+// Keil Watch: last result stays visible in NORMAL until the next request.
+typedef enum {
+    H_OFF = 0, H_WAIT = 1, H_LOCKED = 2, H_NO_SENSOR = 3,
+    H_BAD_RANGE = 4, H_TIMEOUT = 5, H_LOW_THR = 6, H_BUS_ERROR = 7
+} Height_State;
+volatile Height_State height_status;
+
+typedef struct {
+    TickType_t tick;
+    uint16_t mm;
+    ToF_Status status;
+} Height_Sample;
+
+static volatile uint8_t sensor_ready;
+static volatile uint32_t request_id;   // zero = no range samples requested
+static volatile Height_Sample pending;
+static TickType_t last_tick;
+
+// 低优先级任务独占 I2C2。进入定高时先丢掉可能在按键前产生的那一帧。
+static void height_poll(void)
 {
+    static uint32_t flushed_id;
+    uint32_t id = request_id;
+    Height_Sample sample;
+    if (!id) return;
+    sample.tick = xTaskGetTickCount();
+    sample.status = Int_VL53L1X_TryRead(&sample.mm);
+    if (sample.status == TOF_WAIT) return;
+    if (id != flushed_id && sample.status != TOF_IO_ERROR)
+    {
+        flushed_id = id;
+        return;
+    }
 
-    myprintf("%s\r\n",__FUNCTION__);
-    I2C2_Init();
+    // 只在交接结果时进入临界区。旧请求延迟返回的结果直接丢弃。
+    taskENTER_CRITICAL();
+    if (id == request_id && pending.status == TOF_WAIT) pending = sample;
+    taskEXIT_CRITICAL();
+}
+
+static void task_height_entry(void *arg)
+{
+    TickType_t wake;
+    const TickType_t period = pdMS_TO_TICKS(VL53L1X_PERIOD_MS);
+    (void)arg;
+    if (!I2C2_Init() || !VL53L1X_Init())
+    {
+        height_status = H_NO_SENSOR;
+        vTaskDelete(NULL);
+        return;
+    }
+    wake = xTaskGetTickCount();
+    sensor_ready = 1;
+    for (;;)
+    {
+        TickType_t now;
+        height_poll();
+        // 以采样起点为基准。总线超时时跳过错过的周期，避免连续补读。
+        now = xTaskGetTickCount();
+        if (now - wake >= period) wake = now;
+        vTaskDelayUntil(&wake, period);
+    }
+}
+
+// 下面的状态切换和 PID 计算只在 ctrl 任务中执行。
+static void height_stop(Height_State reason)
+{
+    taskENTER_CRITICAL();
+    request_id = 0;
+    pending.status = TOF_WAIT;
+    // 测距异常或油门到底时退出定高，避免恢复后突然重新加油。
+    if (reason != H_OFF && flight_state == FIX_HEIGHT) flight_state = NORMAL;
+    taskEXIT_CRITICAL();
+    flight_height_reset();
+    last_tick = 0;
+    height_status = reason;
+}
+
+static void height_update(void)
+{
+    static uint32_t count;
+    TickType_t now, elapsed;
+    Height_Sample sample;
+
+    if (flight_state != FIX_HEIGHT || !flight_imu_ready() || !remote_link_fresh())
+    {
+        if (request_id) height_stop(H_OFF);
+        return;
+    }
+    if (remote_data.thr < THR_MOTOR_START) { height_stop(H_LOW_THR); return; }
+    if (!sensor_ready) { height_stop(H_NO_SENSOR); return; }
+
+    now = xTaskGetTickCount();
+    if (!request_id)
+    {
+        flight_height_reset();
+        height_status = H_WAIT;
+        last_tick = now;
+        if (++count == 0) ++count;
+        request_id = count;
+        return;
+    }
+    // 首次锁定等待有效帧，锁定后短暂无新数据时沿用上次修正量。
+    if ((now - last_tick) >= pdMS_TO_TICKS(fix_height ? HEIGHT_STALE_MS : HEIGHT_ACQUIRE_MS))
+    {
+        height_stop(H_TIMEOUT);
+        return;
+    }
+    taskENTER_CRITICAL();
+    sample = pending;
+    pending.status = TOF_WAIT;
+    taskEXIT_CRITICAL();
+    if (sample.status == TOF_WAIT) return;
+    if (sample.status == TOF_IO_ERROR) { height_stop(H_BUS_ERROR); return; }
+    if (sample.status == TOF_INVALID)
+    {
+        if (fix_height) height_stop(H_BAD_RANGE);
+        return;
+    }
+    if (now - sample.tick >= pdMS_TO_TICKS(HEIGHT_STALE_MS))
+    {
+        height_stop(H_TIMEOUT);
+        return;
+    }
+    elapsed = sample.tick - last_tick;
+    if (fix_height && !elapsed) return;
+    flight_fix_height_pid_process(sample.mm, (float)elapsed / (float)configTICK_RATE_HZ);
+    last_tick = sample.tick;
+    height_status = H_LOCKED;
+}
+
+void task_ctrl_entry(void *arg)
+{
+    TickType_t wake;
+    (void)arg;
+    myprintf("%s\r\n", __FUNCTION__);
     flight_start();
-    VL53L1X_Init();
-    TickType_t xLastWakeTime = xTaskGetTickCount();
-    while(1)
+    wake = xTaskGetTickCount();
+    for (;;)
     {
         uint8_t was_ready = flight_imu_ready();
-        if (flight_get_data())
-        {
-            flight_pid_process();
-        }
-        // 即使 IMU 失败，仍要执行失联、停桨和故障保护。
-        
-                uint16_t distance = Int_VL53L1X_GetDistance();
-
-        // 判断是否进入定高模式
-        if (flight_state == FIX_HEIGHT)
-        {
-            if (height_flag == 0 && distance > 0)
-            {
-                // 第一次进入定高模式，记录当前高度
-                fix_height = distance;
-                height_flag = 1;
-            }
-            flight_fix_height_pid_process();
-        }
-        else
-        {
-            // 退出定高模式，允许下次重新记录
-            height_flag = 0;
-            fix_height = 0;
-        }
-        
-        
-        
+        if (flight_get_data()) flight_pid_process();
+        height_update();
+        // 每 6 ms 执行原有的停桨、失联和故障保护。
         flight_motor_control();
         if (was_ready && !flight_imu_ready())
             myprintf("MPU6050 read fault, motors locked until reset\r\n");
-        // 获取当前实际高度
-
-        // 打印实际高度和目标高度
-        
-//        myprintf(":%d,%d\n", distance, fix_height);
-        vTaskDelayUntil(&xLastWakeTime, 6);
+        vTaskDelayUntil(&wake, pdMS_TO_TICKS(6));
     }
 }
-static TaskHandle_t TaskHandle_ctrl; 
+
+static TaskHandle_t TaskHandle_ctrl;
 void creat_task_ctrl(void)
 {
-    myprintf("%s\r\n",__func__);
-    xTaskCreate(task_ctrl_entry, "ctrl", 256, NULL, 3, &TaskHandle_ctrl);
+    myprintf("%s\r\n", __func__);
+    if (xTaskCreate(task_ctrl_entry, "ctrl", 256, NULL, 3, &TaskHandle_ctrl) == pdPASS)
+    {
+        if (xTaskCreate(task_height_entry, "range", 256, NULL, 1, NULL) != pdPASS)
+            height_status = H_NO_SENSOR;
+    }
 }
