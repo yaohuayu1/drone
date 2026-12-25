@@ -237,6 +237,13 @@ static Remote_Data packet;
 static Thr_state thr_state = FREE;
 static TickType_t phase_start;
 static TickType_t last_rx;
+static volatile int16_t hold_stick;
+
+// Latch once on the first valid mode edge, not on its radio repeats.
+int16_t remote_hold_stick(void)
+{
+    return hold_stick;
+}
 
 uint8_t remote_link_fresh(void)
 {
@@ -381,10 +388,16 @@ void process_flight_state(uint8_t receive_result)
         if (flight_imu_ready()) process_unlock(now);
     }
     else if (mode_event && (vertical.phase == V_MANUAL || vertical.phase == V_ACQUIRE ||
-                            vertical.phase == V_HOLD))
+                            vertical.phase == V_HOLD ||
+                            (vertical.phase == V_RETURN && !vertical.bottom_latched &&
+                             vertical.rundown_s == 0.0f && remote_data.thr >= V_ABORT_STICK)))
     {
         if (flight_state == FIX_HEIGHT) flight_state = NORMAL;
-        else if (remote_data.thr >= THR_MOTOR_START) flight_state = FIX_HEIGHT;
+        else if (remote_data.thr >= THR_MOTOR_START)
+        {
+            hold_stick = remote_data.thr;
+            flight_state = FIX_HEIGHT;
+        }
     }
     remote_data.fix_height = 0;
 }

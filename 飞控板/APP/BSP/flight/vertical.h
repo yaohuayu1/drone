@@ -9,6 +9,9 @@
 #define V_NEAR_MM_S       100.0f
 #define V_CEILING_MM     1700.0f
 #define V_CAPTURE_MIN_MM  220.0f
+#define V_NEUTRAL_BAND     20.0f
+#define V_BRAKE_P           0.11f
+#define V_CAPTURE_FRAMES    3U
 #define V_LAND_MM          80.0f
 #define V_HEIGHT_P          1.6f
 #define V_SPEED_P           0.080f
@@ -34,7 +37,7 @@ typedef struct {
     uint16_t entry_stick;
     volatile uint8_t airborne;
     uint8_t good, elevated, calibrated, bottom_latched;
-    uint8_t stable, near_count;
+    uint8_t stable, near_count, valid_run;
 } VerticalControl;
 
 extern VerticalControl vertical;
@@ -42,6 +45,7 @@ extern uint16_t fix_height;
 
 void vertical_reset(void);
 void vertical_begin(void);
+uint8_t vertical_capture(int16_t stick);
 void vertical_release(void);
 void vertical_missed(void);
 void vertical_range_lost(void);

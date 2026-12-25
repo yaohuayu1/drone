@@ -98,5 +98,6 @@ uint8_t Si24R1_TXPacket(uint8_t *txbuf);
 void Si24R1_init(void);
 uint8_t receive_data(void);
 uint8_t remote_link_fresh(void);
+int16_t remote_hold_stick(void);
 void process_flight_state(uint8_t receive_result);
 #endif

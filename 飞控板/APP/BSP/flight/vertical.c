@@ -58,6 +58,7 @@ void vertical_release(void)
 void vertical_missed(void)
 {
     vertical.stable = vertical.near_count = vertical.elevated = 0;
+    vertical.valid_run = 0;
     vertical.window_s = 0.0f;
 }
 
@@ -99,7 +100,7 @@ static void observe_airborne(VerticalControl *v, float mm)
     else v->elevated = 0;
 }
 
-static void acquire(float mm, int16_t stick)
+static void learn_hover(float mm, int16_t stick)
 {
     VerticalControl *v = &vertical;
     // Estimate hover only from a steady manual input and several fresh frames.
@@ -122,22 +123,46 @@ static void acquire(float mm, int16_t stick)
     v->hover = v->pwm;
     v->calibrated = 1;
     v->manual_bias = 0.0f;
-    if (v->phase != V_ACQUIRE) return;
-    v->airborne = 1;
-    v->integral = v->correction = v->rate = 0.0f;
+}
+
+// The existing observer already has velocity and a hover estimate. A moving
+// aircraft must brake immediately, without learning climb PWM as hover.
+uint8_t vertical_capture(int16_t stick)
+{
+    VerticalControl *v = &vertical;
+    float base, brake;
+    if ((v->phase != V_ACQUIRE && v->phase != V_RETURN) ||
+        v->valid_run < V_CAPTURE_FRAMES || !v->airborne || v->hover <= 0.0f ||
+        v->pwm < 300.0f || v->bottom_latched || v->rundown_s > 0.0f ||
+        stick < THR_MOTOR_START || stick > 1000 ||
+        v->prev_mm < V_CAPTURE_MIN_MM || v->prev_mm > V_CEILING_MM)
+        return 0;
+
+    base = v->hover + v->manual_bias;
+    if (!v->calibrated)
+        base = clampf_v(base, v->pwm - 15.0f, v->pwm + 15.0f);
+    v->hover = clampf_v(base, 350.0f, 550.0f);
+    v->manual_bias = v->integral = v->rate = v->command_mm_s = 0.0f;
     v->entry_stick = (uint16_t)stick;
-    v->prev_mm = v->height_mm = v->target_mm = mm;
-    fix_height = (uint16_t)(mm + 0.5f);
+    v->target_mm = v->height_mm = v->prev_mm;
+    fix_height = (uint16_t)(v->target_mm + 0.5f);
+    brake = -V_BRAKE_P * v->speed_mm_s;
+    v->correction = clampf_v(brake, -V_MAX_CORRECTION, V_MAX_CORRECTION);
     v->phase = V_HOLD;
+    return 1;
 }
 
 static float stick_rate(const VerticalControl *v, int16_t stick)
 {
-    // Neutral includes both physical midpoint and the stick at engagement.
-    float low = clampf_v((float)v->entry_stick - 20.0f, 330.0f, 450.0f);
-    float high = clampf_v((float)v->entry_stick + 20.0f, 550.0f, 570.0f);
-    if (stick > high) return V_UP_MM_S * (stick - high) / (1000.0f - high);
-    if (stick < low) return -V_DOWN_MM_S * (low - stick) / low;
+    // Use only the latched stick as neutral. Near either rail a minimum
+    // span prevents a few counts of motion from commanding full speed.
+    float delta = (float)stick - v->entry_stick;
+    if (delta > V_NEUTRAL_BAND)
+        return V_UP_MM_S * (delta - V_NEUTRAL_BAND) /
+               clampf_v(1000.0f - v->entry_stick - V_NEUTRAL_BAND, 150.0f, 1000.0f);
+    if (delta < -V_NEUTRAL_BAND)
+        return V_DOWN_MM_S * (delta + V_NEUTRAL_BAND) /
+               clampf_v(v->entry_stick - V_NEUTRAL_BAND, 150.0f, 1000.0f);
     return 0.0f;
 }
 
@@ -220,7 +245,7 @@ uint8_t vertical_sample(uint16_t distance, float cosine, float accel_g,
                         float dt, int16_t stick)
 {
     VerticalControl *v = &vertical;
-    float mm, dv, alpha, measured, desired, up, down, error, step, out;
+    float mm, dv, alpha, measured, desired, up, down, error, step, out, gain;
     if (distance < 40 || distance > 2000 || !(cosine >= 0.90f && cosine <= 1.01f))
         return 0;
     mm = distance * cosine;
@@ -244,10 +269,11 @@ uint8_t vertical_sample(uint16_t distance, float cosine, float accel_g,
     v->height_mm += dt / (0.045f + dt) * (mm - v->height_mm);
 
     if (v->good < 3) ++v->good;
+    if (v->valid_run < V_CAPTURE_FRAMES) ++v->valid_run;
     observe_airborne(v, mm);
     if (v->phase == V_MANUAL || v->phase == V_ACQUIRE)
     {
-        acquire(mm, stick);
+        if (v->phase == V_MANUAL) learn_hover(mm, stick);
         return 1;
     }
     if (v->phase != V_HOLD && v->phase != V_LAND) return 1;
@@ -282,7 +308,10 @@ uint8_t vertical_sample(uint16_t distance, float cosine, float accel_g,
     v->rate = approach(v->rate, desired, 1000.0f * dt);
     v->rate = clampf_v(v->rate, -down, up);
     v->target_mm += v->rate * dt;
-    v->target_mm = clampf_v(v->target_mm, v->height_mm - 100.0f, v->height_mm + 100.0f);
+    // Limit target lead only during an intentional move. At neutral even
+    // a large overshoot must not drag the reference along with the vehicle.
+    if (v->rate != 0.0f)
+        v->target_mm = clampf_v(v->target_mm, v->height_mm - 100.0f, v->height_mm + 100.0f);
     v->target_mm = clampf_v(v->target_mm, 40.0f, V_CEILING_MM);
     fix_height = (uint16_t)(v->target_mm + 0.5f);
 
@@ -290,18 +319,19 @@ uint8_t vertical_sample(uint16_t distance, float cosine, float accel_g,
     // otherwise a lagging target above the aircraft can brake it to a stop.
     v->command_mm_s = v->phase == V_LAND ? v->rate :
         clampf_v(v->rate + V_HEIGHT_P * (v->target_mm - v->height_mm), -down, up);
+    gain = v->phase == V_HOLD && desired == 0.0f ? V_BRAKE_P : V_SPEED_P;
     error = v->command_mm_s - v->speed_mm_s;
     step = V_SPEED_I * error * dt;
     // Do not accumulate a downward bias while braking a climb. Near the
     // floor this would add to landing trim after the aircraft reverses.
     if (v->phase == V_LAND && v->speed_mm_s > 75.0f && v->integral <= 0.0f)
         step = 0.0f;
-    out = V_SPEED_P * error + v->integral;
+    out = gain * error + v->integral;
     if (!((out >= V_MAX_CORRECTION && step > 0.0f) ||
           (out <= -V_MAX_CORRECTION && step < 0.0f)))
         v->integral = clampf_v(v->integral + step, -28.0f, 28.0f);
     if (v->phase == V_LAND) trim_landing(v, dt);
-    v->correction = clampf_v(V_SPEED_P * error + v->integral - v->landing_trim,
+    v->correction = clampf_v(gain * error + v->integral - v->landing_trim,
                              -V_MAX_CORRECTION - v->landing_trim, V_MAX_CORRECTION);
     return 1;
 }

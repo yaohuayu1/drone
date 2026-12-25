@@ -3,7 +3,7 @@
 extern Flight_State flight_state;
 extern Remote_Data remote_data;
 
-#define HEIGHT_ACQUIRE_MS   900U
+#define HEIGHT_ACQUIRE_MS   (6U * VL53L1X_PERIOD_MS)
 #define HEIGHT_STALE_MS     (3U * VL53L1X_PERIOD_MS)
 
 // Keil Watch: last result stays visible in NORMAL until the next request.
@@ -126,6 +126,7 @@ static void height_update(void)
     static TickType_t acquire_tick;
     TickType_t now, elapsed;
     Height_Sample sample;
+    uint8_t retry;
 
     if ((flight_state != NORMAL && flight_state != FIX_HEIGHT) ||
         !flight_imu_ready() || !remote_link_fresh() || standby_state != FC_ACTIVE)
@@ -152,9 +153,10 @@ static void height_update(void)
         if (++count == 0) ++count;
         request_id = count;
     }
-    // Keep observing in manual mode. The key only starts a new capture
-    // window, and no samples from an earlier arm cycle can satisfy it.
-    if (vertical.phase == V_LAND || vertical.phase == V_RETURN)
+    // A deliberate new edge may exit handover only with valid data now.
+    // Never queue it across a fault or interrupt a landing rundown.
+    retry = flight_state == FIX_HEIGHT && vertical.phase == V_RETURN;
+    if (vertical.phase == V_LAND || retry)
         flight_state = NORMAL;
     if (vertical.phase != V_HOLD && vertical.phase != V_LAND && height_status == H_LOCKED)
         height_status = H_OFF;
@@ -192,20 +194,34 @@ static void height_update(void)
     sample = pending;
     pending.status = TOF_WAIT;
     taskEXIT_CRITICAL();
-    if (sample.status == TOF_WAIT) return;
     if (sample.status == TOF_IO_ERROR) { height_fault(H_BUS_ERROR); return; }
-    elapsed = sample.tick - last_tick;
-    if (sample.status != TOF_VALID || now - sample.tick >= pdMS_TO_TICKS(HEIGHT_STALE_MS) ||
-        !vertical_sample(sample.mm, Common_IMU_GetTiltCosine(),
-                         Common_IMU_GetNormAccZ() / 16384.0f,
-                         (float)elapsed / (float)configTICK_RATE_HZ, remote_data.thr))
+    if (sample.status != TOF_WAIT)
     {
-        vertical_missed();
-        if (vertical.phase == V_HOLD || vertical.phase == V_LAND)
-            height_status = H_BAD_RANGE;
+        elapsed = sample.tick - last_tick;
+        if (sample.status != TOF_VALID || now - sample.tick >= pdMS_TO_TICKS(HEIGHT_STALE_MS) ||
+            !vertical_sample(sample.mm, Common_IMU_GetTiltCosine(),
+                             Common_IMU_GetNormAccZ() / 16384.0f,
+                             (float)elapsed / (float)configTICK_RATE_HZ, remote_data.thr))
+        {
+            vertical_missed();
+            if (vertical.phase == V_HOLD || vertical.phase == V_LAND)
+                height_status = H_BAD_RANGE;
+            return;
+        }
+        last_tick = sample.tick;
+    }
+    // Prefer a pending frame, otherwise use a recent manual-mode observation.
+    // Stale or rejected data must never be treated as a new height lock.
+    if ((vertical.phase == V_ACQUIRE || retry) &&
+        now - last_tick <= pdMS_TO_TICKS(VL53L1X_PERIOD_MS) &&
+        remote_data.thr >= THR_MOTOR_START && Common_IMU_GetTiltCosine() >= 0.90f &&
+        vertical_capture(remote_hold_stick()))
+    {
+        flight_state = FIX_HEIGHT;
+        height_status = H_LOCKED;
         return;
     }
-    last_tick = sample.tick;
+    if (sample.status == TOF_WAIT) return;
     if (vertical.phase == V_HOLD || vertical.phase == V_LAND)
         height_status = H_LOCKED;
     else if (vertical.phase == V_FLARE)
