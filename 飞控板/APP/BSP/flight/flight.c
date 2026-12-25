@@ -15,7 +15,7 @@ PID_struct yaw_pid = {.Kp = -3.0f};
 PID_struct groy_z_pid = {.Kp = -5.0f};
 // Height error = measured mm - target mm. Bench defaults, tune on your airframe.
 #define HEIGHT_PWM_LIMIT 50.0f
-PID_struct fix_height_pid = {.Kp = -0.60f, .Ki = 0.0f, .Kd = 0.0f};
+PID_struct fix_height_pid = {.Kp = -0.60f, .Ki = 0.0f, .Kd = -0.2f};
 uint16_t fix_height = 0;
 static volatile uint8_t imu_ready;
 uint8_t flight_imu_ready(void)
