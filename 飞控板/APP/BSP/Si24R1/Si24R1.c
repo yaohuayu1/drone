@@ -264,7 +264,7 @@ uint8_t receive_data(void)
     packet.fix_height = buf[12];
     if ((uint16_t)packet.thr > 1000 || (uint16_t)packet.yaw > 1000 ||
         (uint16_t)packet.pit > 1000 || (uint16_t)packet.rol > 1000 ||
-        packet.shutdown > 1 || packet.fix_height > 1) return 1;
+        packet.shutdown > RADIO_ESTOP || packet.fix_height > 1) return 1;
     return 0;
 }
 
@@ -285,7 +285,8 @@ static void process_unlock(TickType_t now)
             thr_state = now - phase_start >= pdMS_TO_TICKS(1000) ? LEAVE_MAX : FREE;
         break;
     case LEAVE_MAX:
-        if (remote_data.thr < THR_MOTOR_START)
+        if (now - phase_start >= pdMS_TO_TICKS(5000)) thr_state = FREE;
+        else if (remote_data.thr < THR_MOTOR_START)
         {
             thr_state = MIN;
             phase_start = now;
@@ -310,6 +311,8 @@ static void process_unlock(TickType_t now)
 void process_flight_state(uint8_t receive_result)
 {
     TickType_t now = xTaskGetTickCount();
+    static uint8_t key_down, require_low;
+    uint8_t mode_event;
     TickType_t gap = now - last_rx;
     if (gap >= pdMS_TO_TICKS(UNLOCK_FRAME_GAP_MS))
         thr_state = FREE;
@@ -335,6 +338,23 @@ void process_flight_state(uint8_t receive_result)
     last_rx = now;
     remote_state = REMOTE_CONNECTED;
     remote_data = packet;
+    // 将多帧重复的定高键转换成单次事件。
+    mode_event = packet.fix_height && !key_down;
+    key_down = packet.fix_height;
+    remote_data.fix_height = 0;
+    if (packet.shutdown == RADIO_ESTOP || require_low)
+    {
+        // 优先级高于油门、模式、唤醒和电源按键。急停不切断飞控供电。
+        require_low = packet.shutdown == RADIO_ESTOP || packet.thr >= THR_MOTOR_START;
+        flight_state = IDLE;
+        thr_state = FREE;
+        remote_data.thr = 0;
+        remote_data.shutdown = 0;
+        return;
+    }
+    // 低杆在辅助模式下是下降指令，单按电源键不能把电源关掉。
+    if (flight_state == FIX_HEIGHT || vertical.phase == V_FLARE ||
+        vertical.phase == V_RETURN) remote_data.shutdown = 0;
     if (standby_state != FC_ACTIVE)
     {
         // 只接受校验通过的新帧。保留低油门关机事件，禁止任何解锁进度。
@@ -342,7 +362,7 @@ void process_flight_state(uint8_t receive_result)
         thr_state = FREE;
         if (!packet.shutdown && packet.thr < THR_MOTOR_START)
         {
-            if (standby_state == FC_SLEEP && packet.fix_height)
+            if (standby_state == FC_SLEEP && mode_event)
                 standby_state = FC_WAKING;
             else if (standby_state == FC_WAIT_LOW && !packet.fix_height && flight_imu_ready())
                 standby_state = FC_ACTIVE;
@@ -360,9 +380,10 @@ void process_flight_state(uint8_t receive_result)
     {
         if (flight_imu_ready()) process_unlock(now);
     }
-    else if (remote_data.fix_height)
+    else if (mode_event && vertical.phase != V_FLARE && vertical.phase != V_RETURN)
     {
-        flight_state = (flight_state == NORMAL) ? FIX_HEIGHT : NORMAL;
+        if (flight_state == FIX_HEIGHT) flight_state = NORMAL;
+        else if (remote_data.thr >= THR_MOTOR_START) flight_state = FIX_HEIGHT;
     }
     remote_data.fix_height = 0;
 }

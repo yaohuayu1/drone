@@ -70,30 +70,28 @@ void LED_task(int remote_state, int flight_state)
     }
             // 后两个灯表示飞行状态
         // 2. 判断当前飞行状态
-    if(flight_state == IDLE)
+    if (flight_state == NORMAL && (vertical.phase == V_RETURN || vertical.phase == V_FLARE))
     {
-        // 灯慢闪烁 => 500ms亮 500ms灭
-        if(count %5 == 0)
-        {
-            led_toggle(&left_bottom_led);
-            led_toggle(&right_bottom_led);
-        }
-
+        // 退出交接或近地收油时两灯同时双闪。
+        if (count % 10 == 0 || count % 10 == 2)
+        { led_on(&left_bottom_led); led_on(&right_bottom_led); }
+        else { led_off(&left_bottom_led); led_off(&right_bottom_led); }
     }
-    else if(flight_state == NORMAL)
+    else if (flight_state == IDLE || flight_state == NORMAL)
     {
-        // 灯快闪烁 => 200ms亮 200ms灭
-        if(count %2 == 0)
-        {
-            led_toggle(&left_bottom_led);
-            led_toggle(&right_bottom_led);
-        }
+        // 主动同步两灯，从交替闪烁退出时不会留下反相状态。
+        if (flight_state == IDLE ? (count % 10 < 5) : (count % 4 < 2))
+        { led_on(&left_bottom_led); led_on(&right_bottom_led); }
+        else { led_off(&left_bottom_led); led_off(&right_bottom_led); }
     }
     else if(flight_state == FIX_HEIGHT)
     {
-        // 灯常亮
-        led_on(&left_bottom_led);
-        led_on(&right_bottom_led);
+        // 等待稳定悬停时交替闪烁；仅在辅助已接管后一起常亮。
+        if (vertical.phase == V_HOLD)
+        { led_on(&left_bottom_led); led_on(&right_bottom_led); }
+        else if (count % 10 < 5)
+        { led_on(&left_bottom_led); led_off(&right_bottom_led); }
+        else { led_off(&left_bottom_led); led_on(&right_bottom_led); }
     }
     else if(flight_state == FAIL)
     {
@@ -101,13 +99,5 @@ void LED_task(int remote_state, int flight_state)
         led_off(&left_bottom_led);
         led_off(&right_bottom_led);
     }
-    // 任务每100ms调用一次，count每调用一次自增，计满10(1s)归零
-    // 注意：静态变量必须在这里自增，否则count恒为0，
-    // IDLE(count%5==0) 和 NORMAL(count%2==0) 都会退化成每100ms翻转一次
-    count++;
-    // 将count计数重置
-    if (count >= 10)
-    {
-        count = 0;
-    }
+    if (++count >= 20) count = 0;
 }

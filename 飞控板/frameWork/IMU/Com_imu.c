@@ -30,6 +30,7 @@ static float Q_rsqrt(float number)
     return y;
 }
 
+static float tilt_cosine = 1.0f;
 static float normAccz; /* z轴上的加速度 */
 static struct { float x, y, z; } GyroIntegError;
 static Quaternion_Struct NumQ = {1, 0, 0, 0};
@@ -40,6 +41,7 @@ void Common_IMU_Reset(void)
     NumQ.q0 = 1.0f;
     NumQ.q1 = NumQ.q2 = NumQ.q3 = 0.0f;
     normAccz = 0.0f;
+    tilt_cosine = 1.0f;
 }
 
 /**
@@ -125,13 +127,20 @@ void Common_IMU_GetEulerAngle(Groy_Accel_struct *gyroAccel,
 
     eulerAngle->roll = atan2f(vecyZ, veczZ) * RtA; // 横滚角
 
-    normAccz = gyroAccel->accel.accel_x * vecxZ + gyroAccel->accel.accel_y * vecyZ + gyroAccel->accel.accel_z * veczZ; /*Z轴垂直方向上的加速度，此值涵盖了倾斜时在Z轴角速度的向量和，不是单纯重力感应得出的值*/
+    // 与上面 Gravity.x 相同，机体坐标下的竖直向量 X 分量为 -vecxZ。
+    tilt_cosine = veczZ;
+    normAccz = -gyroAccel->accel.accel_x * vecxZ + gyroAccel->accel.accel_y * vecyZ + gyroAccel->accel.accel_z * veczZ; /*Z轴垂直方向上的加速度，此值涵盖了倾斜时在Z轴角速度的向量和，不是单纯重力感应得出的值*/
 }
 
 /**
  * @description: 获取Z轴上的加速度 (如果已经倾斜,会考虑z轴上加速度的合成)
  * @return {*}
  */
+float Common_IMU_GetTiltCosine(void)
+{
+    return tilt_cosine;
+}
+
 float Common_IMU_GetNormAccZ(void)
 {
     return normAccz;

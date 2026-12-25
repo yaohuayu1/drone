@@ -21,5 +21,6 @@ void Common_IMU_GetEulerAngle(Groy_Accel_struct *gyroAccel,
                               Euler_struct *eulerAngle,
                               float dt);
 float Common_IMU_GetNormAccZ(void);
+float Common_IMU_GetTiltCosine(void);
 
 #endif

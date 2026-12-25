@@ -3,7 +3,7 @@
 extern Flight_State flight_state;
 extern Remote_Data remote_data;
 
-#define HEIGHT_ACQUIRE_MS   150U
+#define HEIGHT_ACQUIRE_MS   900U
 #define HEIGHT_STALE_MS     (3U * VL53L1X_PERIOD_MS)
 
 // Keil Watch: last result stays visible in NORMAL until the next request.
@@ -105,7 +105,7 @@ static void height_stop(Height_State reason)
     // 测距异常或油门到底时退出定高，避免恢复后突然重新加油。
     if (reason != H_OFF && flight_state == FIX_HEIGHT) flight_state = NORMAL;
     taskEXIT_CRITICAL();
-    flight_height_reset();
+    vertical_release();
     last_tick = 0;
     height_status = reason;
 }
@@ -121,21 +121,31 @@ static void height_update(void)
         if (request_id) height_stop(H_OFF);
         return;
     }
-    if (remote_data.thr < THR_MOTOR_START) { height_stop(H_LOW_THR); return; }
+    if (vertical.phase == V_RETURN || vertical.phase == V_FLARE)
+    {
+        height_stop(H_OFF);
+        flight_state = NORMAL;
+        return;
+    }
+    if (vertical.phase != V_HOLD && remote_data.thr < THR_MOTOR_START)
+    {
+        height_stop(H_LOW_THR);
+        return;
+    }
     if (!sensor_ready) { height_stop(H_NO_SENSOR); return; }
 
     now = xTaskGetTickCount();
     if (!request_id)
     {
-        flight_height_reset();
+        vertical_begin();
         height_status = H_WAIT;
         last_tick = now;
         if (++count == 0) ++count;
         request_id = count;
         return;
     }
-    // 首次锁定等待有效帧，锁定后短暂无新数据时沿用上次修正量。
-    if ((now - last_tick) >= pdMS_TO_TICKS(fix_height ? HEIGHT_STALE_MS : HEIGHT_ACQUIRE_MS))
+    if (now - last_tick >= pdMS_TO_TICKS(vertical.phase == V_HOLD ?
+                                         HEIGHT_STALE_MS : HEIGHT_ACQUIRE_MS))
     {
         height_stop(H_TIMEOUT);
         return;
@@ -146,21 +156,33 @@ static void height_update(void)
     taskEXIT_CRITICAL();
     if (sample.status == TOF_WAIT) return;
     if (sample.status == TOF_IO_ERROR) { height_stop(H_BUS_ERROR); return; }
-    if (sample.status == TOF_INVALID)
+    if (sample.status == TOF_INVALID || now - sample.tick >= pdMS_TO_TICKS(HEIGHT_STALE_MS))
     {
-        if (fix_height) height_stop(H_BAD_RANGE);
-        return;
-    }
-    if (now - sample.tick >= pdMS_TO_TICKS(HEIGHT_STALE_MS))
-    {
-        height_stop(H_TIMEOUT);
+        // A missed frame is not a zero height. No fresh valid frame within
+        // three sensor periods causes a bounded handover to manual control.
+        vertical.stable = vertical.near_count = 0;
+        if (vertical.phase == V_HOLD) height_status = H_BAD_RANGE;
         return;
     }
     elapsed = sample.tick - last_tick;
-    if (fix_height && !elapsed) return;
-    flight_fix_height_pid_process(sample.mm, (float)elapsed / (float)configTICK_RATE_HZ);
-    last_tick = sample.tick;
-    height_status = H_LOCKED;
+    if (!vertical_sample(sample.mm, Common_IMU_GetTiltCosine(),
+                         Common_IMU_GetNormAccZ() / 16384.0f,
+                         (float)elapsed / (float)configTICK_RATE_HZ, remote_data.thr))
+    {
+        vertical.stable = vertical.near_count = 0;
+        if (vertical.phase == V_HOLD) height_status = H_BAD_RANGE;
+        return;
+    }
+    if (vertical.phase == V_HOLD)
+    {
+        last_tick = sample.tick;
+        height_status = H_LOCKED;
+    }
+    else if (vertical.phase == V_FLARE)
+    {
+        height_stop(H_OFF);
+        flight_state = NORMAL;
+    }
 }
 
 // 仅省电待机时使用 Cortex-M3 的普通 Sleep，不暂停 SysTick 或无线接收。

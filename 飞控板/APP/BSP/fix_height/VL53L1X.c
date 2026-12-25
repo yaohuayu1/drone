@@ -2,7 +2,8 @@
 
 static const uint16_t dev = 0x52;
 // Application limits for the bench setup, measured from the sensor in mm.
-#define HEIGHT_MIN_MM 100U
+// 40 mm is the VL53L1X minimum. New altitude locks still require >= 220 mm.
+#define HEIGHT_MIN_MM 40U
 #define HEIGHT_MAX_MM 2000U
 
 uint8_t VL53L1X_Init(void)

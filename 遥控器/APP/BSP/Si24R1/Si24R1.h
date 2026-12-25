@@ -16,7 +16,9 @@
 // 选择使用的射频通道
 #define CHANNEL 40
 #define TX_ADR_WIDTH 5    // 5字节宽度的发送/接收地址
-// 两端保持一致。默认兼容原遥控器，设为 1 时与第 09 课原版互通。
+// 辅助升降版使用独立的帧头，防止误配到底停桨的旧固件。
+#define RADIO_ESTOP 2U
+// 仅选择两端一致的长度，17 字节版也使用新版帧头。
 #ifndef USE_LESSON09_RADIO
 #define USE_LESSON09_RADIO 0
 #endif
@@ -24,12 +26,12 @@
 #define TX_PLOAD_WIDTH 17
 #define FRAME_HEAD_CHECK_1 's'
 #define FRAME_HEAD_CHECK_2 'g'
-#define FRAME_HEAD_CHECK_3 'g'
+#define FRAME_HEAD_CHECK_3 'v'
 #else
 #define TX_PLOAD_WIDTH 32
 #define FRAME_HEAD_CHECK_1 'c'
 #define FRAME_HEAD_CHECK_2 'l'
-#define FRAME_HEAD_CHECK_3 'l'
+#define FRAME_HEAD_CHECK_3 'v'
 #endif
 
 //********************************************************************************************************************//

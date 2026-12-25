@@ -734,6 +734,16 @@
               <FilePath>..\..\APP\BSP\flight\flight.c</FilePath>
             </File>
             <File>
+              <FileName>vertical.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\APP\BSP\flight\vertical.c</FilePath>
+            </File>
+            <File>
+              <FileName>vertical.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\..\APP\BSP\flight\vertical.h</FilePath>
+            </File>
+            <File>
               <FileName>flight.h</FileName>
               <FileType>5</FileType>
               <FilePath>..\..\APP\BSP\flight\flight.h</FilePath>

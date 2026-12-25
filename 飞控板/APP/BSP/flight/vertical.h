@@ -1,0 +1,40 @@
+#ifndef FLIGHT_VERTICAL_H
+#define FLIGHT_VERTICAL_H
+
+#include <stdint.h>
+
+// Bench starting values. Units: mm, s, and timer compare counts (0..700).
+#define V_UP_MM_S         400.0f
+#define V_DOWN_MM_S       250.0f
+#define V_NEAR_MM_S       100.0f
+#define V_CEILING_MM     1700.0f
+#define V_CAPTURE_MIN_MM  220.0f
+#define V_LAND_MM          80.0f
+#define V_HEIGHT_P          1.6f
+#define V_SPEED_P           0.080f
+#define V_SPEED_I           0.055f
+#define V_MAX_CORRECTION   80.0f
+#define V_MANUAL_MAX      620.0f
+
+typedef enum { V_MANUAL, V_ACQUIRE, V_HOLD, V_FLARE, V_RETURN } VerticalPhase;
+typedef struct {
+    volatile VerticalPhase phase;
+    float pwm, hover, correction;
+    float height_mm, target_mm, speed_mm_s, command_mm_s;
+    float prev_mm, integral, rate, anchor_mm, anchor_pwm, rundown_s;
+    uint16_t entry_stick;
+    uint8_t stable, near_count;
+} VerticalControl;
+
+extern VerticalControl vertical;
+extern uint16_t fix_height;
+
+void vertical_reset(void);
+void vertical_begin(void);
+void vertical_release(void);
+uint8_t vertical_sample(uint16_t distance, float cosine, float accel_g,
+                        float dt, int16_t stick);
+// Returns 1 only after a completed power rundown. Caller must disarm.
+uint8_t vertical_step(int16_t stick, float dt);
+
+#endif

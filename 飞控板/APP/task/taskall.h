@@ -25,11 +25,11 @@ typedef enum
 {
     IDLE = 0,
     NORMAL,     
-    FIX_HEIGHT,     //????
-    FAIL,           //??
+    FIX_HEIGHT,     // 辅助升降
+    FAIL,           // 遥控失联
 }Flight_State;
 
-// 连续停桨满 3 分钟后上锁省电。唤醒和解锁是两个独立动作。
+// 连续停桨满 1 分钟后上锁省电。唤醒和解锁是两个独立动作。
 #define FLIGHT_STANDBY_MS  (1UL * 60UL * 1000UL)
 typedef enum {
     FC_ACTIVE = 0, FC_SLEEP, FC_WAKING, FC_WAIT_LOW
@@ -42,8 +42,8 @@ typedef struct
     int16_t yaw;
     int16_t pit;
     int16_t rol;
-    uint8_t shutdown;   // 1: ??  0: ???
-    uint8_t fix_height; // 1. ???????? 0: ???
+    uint8_t shutdown;   // 1 关机，2 独立急停
+    uint8_t fix_height; // 定高键
 }Remote_Data;
 typedef enum
 {

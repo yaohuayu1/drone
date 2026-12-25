@@ -19,6 +19,7 @@ typedef enum
 
 void Key_init(void);
 Key_state Key_get_state(void);
+uint8_t Key_emergency(void);
 void Key_test(Key_state state);
 #endif
 

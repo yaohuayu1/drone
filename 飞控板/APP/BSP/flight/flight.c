@@ -14,10 +14,6 @@ PID_struct roll_pid = {.Kp = -7.0, .Ki = 0.0, .Kd = 0.0};
 PID_struct groy_x_pid = {.Kp = 3.0, .Ki = 0.0, .Kd = 0.5};
 PID_struct yaw_pid = {.Kp = -3.0f};
 PID_struct groy_z_pid = {.Kp = -5.0f};
-// Height error = measured mm - target mm. Bench defaults, tune on your airframe.
-#define HEIGHT_PWM_LIMIT 50.0f
-PID_struct fix_height_pid = {.Kp = -0.60f, .Ki = 0.0f, .Kd = -0.2f};
-uint16_t fix_height = 0;
 volatile Standby_State standby_state = FC_ACTIVE;
 static volatile uint8_t imu_ready;
 static uint8_t failures;
@@ -102,38 +98,55 @@ static int16_t motor_speed_clamp(float speed)
 
 void flight_motor_control(void)
 {
-    float thr = remote_data.thr;
-    float y = groy_y_pid.output;
-    float x = groy_x_pid.output;
-    float z = groy_z_pid.output;
-    float fix = 0.0f;
-    if (flight_state == FIX_HEIGHT)
-    {
-        fix = fix_height_pid.output;
-    }
-    // Lesson 09 truncates the yaw contribution before mixing.
-    if (z != z) z = 0.0f;
-    if (z > YAW_MAX_PWM) z = YAW_MAX_PWM;
-    if (z < -YAW_MAX_PWM) z = -YAW_MAX_PWM;
+    static TickType_t last_tick;
+    TickType_t now = xTaskGetTickCount();
+    float dt = (float)(now - last_tick) / (float)configTICK_RATE_HZ;
+    float y = groy_y_pid.output, x = groy_x_pid.output, z = groy_z_pid.output;
+    float common, peak, mix[4];
+    unsigned i;
+    uint8_t enabled = standby_state == FC_ACTIVE && imu_ready && remote_link_fresh() &&
+                      (flight_state == NORMAL || flight_state == FIX_HEIGHT);
+    last_tick = now;
 
-    // Height assist is added to manual throttle only inside the original motor gates.
-    if (standby_state == FC_ACTIVE && imu_ready && remote_link_fresh() && thr >= THR_MOTOR_START &&
-        (flight_state == NORMAL || flight_state == FIX_HEIGHT))
+    // Emergency lock, IMU failure and link loss always bypass the slew limiter.
+    if (enabled && vertical_step(remote_data.thr, dt))
     {
-        z = (int16_t)z;
-        left_top_motor.speed     = motor_speed_clamp(thr + y - x + z + fix);
-        left_bottom_motor.speed  = motor_speed_clamp(thr - y - x - z + fix);
-        right_top_motor.speed    = motor_speed_clamp(thr + y + x - z + fix);
-        right_bottom_motor.speed = motor_speed_clamp(thr - y + x + z + fix);
+        flight_state = IDLE;  // completed final rundown, require a new unlock
+        enabled = 0;
+    }
+    if (!enabled || !(vertical.pwm > 0.0f))
+    {
+        if (!enabled) vertical_reset();
+        left_top_motor.speed = left_bottom_motor.speed = 0;
+        right_top_motor.speed = right_bottom_motor.speed = 0;
     }
     else
     {
-        left_top_motor.speed = 0;
-        left_bottom_motor.speed = 0;
-        right_top_motor.speed = 0;
-        right_bottom_motor.speed = 0;
+        common = vertical.pwm;
+        if (z != z) z = 0.0f;
+        if (z > YAW_MAX_PWM) z = YAW_MAX_PWM;
+        if (z < -YAW_MAX_PWM) z = -YAW_MAX_PWM;
+        z = (int16_t)z;
+        mix[0] =  y - x + z;
+        mix[1] = -y - x - z;
+        mix[2] =  y + x - z;
+        mix[3] = -y + x + z;
+        // Shift the collective down first, preserving motor differences when
+        // possible. Fade attitude authority during spool-up and final rundown.
+        peak = 0.0f;
+        for (i = 0; i < 4; ++i)
+        {
+            if (common < 150.0f) mix[i] *= common / 150.0f;
+            if (mix[i] > common) mix[i] = common;
+            if (mix[i] < -common) mix[i] = -common;
+            if (mix[i] > peak) peak = mix[i];
+        }
+        if (common + peak > MOTOR_MAX_PWM) common = MOTOR_MAX_PWM - peak;
+        left_top_motor.speed     = motor_speed_clamp(common + mix[0]);
+        left_bottom_motor.speed  = motor_speed_clamp(common + mix[1]);
+        right_top_motor.speed    = motor_speed_clamp(common + mix[2]);
+        right_bottom_motor.speed = motor_speed_clamp(common + mix[3]);
     }
-
     motor_set_speed(&left_top_motor);
     motor_set_speed(&left_bottom_motor);
     motor_set_speed(&right_top_motor);
@@ -206,55 +219,8 @@ uint8_t flight_standby_update(void)
     counting = 0;
     flight_state = IDLE;
     standby_state = FC_SLEEP;
-    flight_height_reset();
+    vertical_reset();
     flight_motor_control();  // keep all four PWM compare registers at zero
     if (!mpu6050_sleep()) myprintf("Standby: MPU6050 sleep command failed\r\n");
     return 1;
-}
-
-void flight_height_reset(void)
-{
-    // Preserve the gains. Discard all control history between acquisitions.
-    fix_height = 0;
-    reset_pid_history(&fix_height_pid);
-}
-
-static float height_limit(float value)
-{
-    if (value > HEIGHT_PWM_LIMIT) return HEIGHT_PWM_LIMIT;
-    if (value < -HEIGHT_PWM_LIMIT) return -HEIGHT_PWM_LIMIT;
-    return value;
-}
-
-// Called once per accepted sample. No I2C and no use of the 6 ms attitude period.
-void flight_fix_height_pid_process(uint16_t distance_mm, float dt_s)
-{
-    PID_struct *p = &fix_height_pid;
-    float pd, step, candidate;
-    if (distance_mm == 0)
-    {
-        flight_height_reset();
-        return;
-    }
-    if (fix_height == 0)
-    {
-        // Capture once. The first output and the first derivative are both zero.
-        flight_height_reset();
-        fix_height = distance_mm;
-        p->target = p->measure = (float)distance_mm;
-        return;
-    }
-    if (!(dt_s > 0.0f)) return;
-    p->measure = (float)distance_mm;
-    p->err = p->measure - p->target;
-    pd = p->Kp * p->err + p->Kd * (p->err - p->last_err) / dt_s;
-    // Here integral stores the signed I contribution in PWM units.
-    if (p->Ki == 0.0f) p->integral = 0.0f;
-    step = p->Ki * p->err * dt_s;
-    candidate = pd + p->integral + step;
-    if (!((candidate > HEIGHT_PWM_LIMIT && step > 0.0f) ||
-          (candidate < -HEIGHT_PWM_LIMIT && step < 0.0f)))
-        p->integral = height_limit(p->integral + step);
-    p->output = height_limit(pd + p->integral);
-    p->last_err = p->err;
 }

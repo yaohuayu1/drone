@@ -233,8 +233,10 @@ void Si24R1_init(void)
              Si24R1_Read_Reg(CONFIG), Si24R1_Read_Reg(RF_CH), Si24R1_Read_Reg(RF_SETUP));
 }
 uint8_t transmit[TX_PLOAD_WIDTH] = {0};
- void connect_task(void)
+void connect_task(void)
 {
+    static uint8_t mode_frames;
+    uint8_t stop = Key_emergency();
     uint32_t sum = 0;
     // 调用SI24R1的接口 发送数据
     // 1. 进入TX模式
@@ -255,10 +257,12 @@ uint8_t transmit[TX_PLOAD_WIDTH] = {0};
     transmit[10] = romote.rol & 0xFF;
 
     taskENTER_CRITICAL();
-    transmit[11] = romote.shutdown;
-    romote.shutdown = 0;
-    transmit[12] = romote.fix_height;
-    romote.fix_height = 0;
+    if (romote.fix_height) mode_frames = 12;
+    if (stop || romote.shutdown) mode_frames = 0;
+    transmit[11] = stop ? RADIO_ESTOP : romote.shutdown;
+    transmit[12] = mode_frames != 0;
+    if (mode_frames) --mode_frames;
+    romote.shutdown = romote.fix_height = 0;
     taskEXIT_CRITICAL();
 
     for (int i = 0; i < 13;i++)
@@ -270,9 +274,10 @@ uint8_t transmit[TX_PLOAD_WIDTH] = {0};
     transmit[15] = (sum >> 8) & 0xFF;
     transmit[16] = sum  & 0xFF;
 
-    // 发送前记录本帧实际按键，避免打印已经清零的事件。
-    myprintf(":%d,%d,%d,%d,%d,%d\n", romote.thr, romote.yaw, romote.pit,
-             romote.rol, transmit[11], transmit[12]);
+    // 急停帧优先，跳过可能阻塞的串口输出。
+    if (!stop)
+        myprintf(":%d,%d,%d,%d,%d,%d\n", romote.thr, romote.yaw, romote.pit,
+                 romote.rol, transmit[11], transmit[12]);
     Si24R1_TXPacket(transmit);
     // 3. 恢复到RX模式
     Si24R1_RX_Mode();
