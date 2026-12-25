@@ -88,7 +88,20 @@ static uint8_t calibrate(void)
     return 1;
 }
 
+uint8_t mpu6050_sleep(void)
+{
+    // PWR_MGMT_1 bit 6 = SLEEP，保留 I2C 接口用于唤醒。
+    return write_reg(MPU_PWR_MGMT1_REG, 0x40);
+}
+
 uint8_t mpu6050_init(void)
+{
+    I2C1_Init();
+    return mpu6050_restart();
+}
+
+// 由飞控任务独占 I2C1。唤醒时复用上电的复位、身份检查和静止校准。
+uint8_t mpu6050_restart(void)
 {
     uint8_t value = 0;
     static const uint8_t config[][2] = {
@@ -99,7 +112,6 @@ uint8_t mpu6050_init(void)
         {MPU_SAMPLE_RATE_REG, 1}, {MPU_CFG_REG, 1},
         {MPU_PWR_MGMT2_REG, 0}
     };
-    I2C1_Init();
     // 冷启动时传感器可能晚于 MCU 应答，复位写入也做有限次重试。
     for (unsigned retry = 0; ; ++retry)
     {

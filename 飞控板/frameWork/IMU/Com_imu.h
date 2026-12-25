@@ -16,6 +16,7 @@ extern float RtA;
 extern float Gyro_G;
 extern float Gyro_Gr;
 
+void Common_IMU_Reset(void);
 void Common_IMU_GetEulerAngle(Groy_Accel_struct *gyroAccel,
                               Euler_struct *eulerAngle,
                               float dt);

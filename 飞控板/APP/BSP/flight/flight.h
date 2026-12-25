@@ -10,6 +10,7 @@
 #include "motor.h"
 #include "tim.h"
 void flight_start(void);
+uint8_t flight_standby_update(void);
 uint8_t flight_imu_ready(void);
 uint8_t flight_get_data(void);
 void flight_pid_process(void);

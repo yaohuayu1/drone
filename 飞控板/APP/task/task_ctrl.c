@@ -46,23 +46,49 @@ static void height_poll(void)
     taskEXIT_CRITICAL();
 }
 
+// 测距任务独占 XSHUT 和 I2C2。休眠期间关闭激光，唤醒后重新初始化一次。
+static void range_power_update(void)
+{
+    static uint8_t started;
+    if (standby_state == FC_SLEEP)
+    {
+        if (started)
+        {
+            sensor_ready = 0;
+            HAL_GPIO_WritePin(VX_XSHUT_GPIO_Port, VX_XSHUT_Pin, GPIO_PIN_RESET);
+            started = 0;
+        }
+    }
+    else if (!started)
+    {
+        started = 1;
+        sensor_ready = VL53L1X_Init();
+        if (!sensor_ready)
+        {
+            HAL_GPIO_WritePin(VX_XSHUT_GPIO_Port, VX_XSHUT_Pin, GPIO_PIN_RESET);
+            height_status = H_NO_SENSOR;
+        }
+        else if (height_status == H_NO_SENSOR) height_status = H_OFF;
+    }
+}
+
 static void task_height_entry(void *arg)
 {
     TickType_t wake;
     const TickType_t period = pdMS_TO_TICKS(VL53L1X_PERIOD_MS);
     (void)arg;
-    if (!I2C2_Init() || !VL53L1X_Init())
+    if (!I2C2_Init())
     {
         height_status = H_NO_SENSOR;
         vTaskDelete(NULL);
         return;
     }
     wake = xTaskGetTickCount();
-    sensor_ready = 1;
     for (;;)
     {
         TickType_t now;
-        height_poll();
+        range_power_update();
+        if (sensor_ready) height_poll();
         // 以采样起点为基准。总线超时时跳过错过的周期，避免连续补读。
         now = xTaskGetTickCount();
         if (now - wake >= period) wake = now;
@@ -137,6 +163,17 @@ static void height_update(void)
     height_status = H_LOCKED;
 }
 
+// 仅省电待机时使用 Cortex-M3 的普通 Sleep，不暂停 SysTick 或无线接收。
+void vApplicationIdleHook(void)
+{
+    if (standby_state == FC_SLEEP)
+    {
+        __DSB();
+        __WFI();
+        __ISB();
+    }
+}
+
 void task_ctrl_entry(void *arg)
 {
     TickType_t wake;
@@ -146,7 +183,16 @@ void task_ctrl_entry(void *arg)
     wake = xTaskGetTickCount();
     for (;;)
     {
-        uint8_t was_ready = flight_imu_ready();
+        uint8_t was_ready;
+        if (flight_standby_update())
+        {
+            if (request_id) height_stop(H_OFF);
+            vTaskDelay(pdMS_TO_TICKS(24));
+            // 校准可能超过一秒，重新对齐周期以免唤醒时补跑数百次控制。
+            wake = xTaskGetTickCount();
+            continue;
+        }
+        was_ready = flight_imu_ready();
         if (flight_get_data()) flight_pid_process();
         height_update();
         // 每 6 ms 执行原有的停桨、失联和故障保护。

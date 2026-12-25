@@ -1,4 +1,5 @@
 #include "flight.h"
+#include <string.h>
 extern Remote_Data remote_data;
 extern Flight_State flight_state;
 Groy_Accel_struct gyro_accel_data = {0};
@@ -17,10 +18,12 @@ PID_struct groy_z_pid = {.Kp = -5.0f};
 #define HEIGHT_PWM_LIMIT 50.0f
 PID_struct fix_height_pid = {.Kp = -0.60f, .Ki = 0.0f, .Kd = -0.2f};
 uint16_t fix_height = 0;
+volatile Standby_State standby_state = FC_ACTIVE;
 static volatile uint8_t imu_ready;
+static uint8_t failures;
 uint8_t flight_imu_ready(void)
 {
-    return imu_ready;
+    return imu_ready && (standby_state == FC_ACTIVE || standby_state == FC_WAIT_LOW);
 }
 
 Motor_Struct left_top_motor = {&htim3, TIM_CHANNEL_1, 0};
@@ -42,8 +45,7 @@ void flight_start(void)
 }
 uint8_t flight_get_data(void)
 {
-    static uint8_t failures;
-    if (!imu_ready) return 0;
+    if (!flight_imu_ready()) return 0;
     if (!mpu6050_Get_Data(&gyro_accel_data))
     {
         // Never update the estimator with a partial sample. Latch repeated failures.
@@ -115,7 +117,7 @@ void flight_motor_control(void)
     if (z < -YAW_MAX_PWM) z = -YAW_MAX_PWM;
 
     // Height assist is added to manual throttle only inside the original motor gates.
-    if (imu_ready && remote_link_fresh() && thr >= THR_MOTOR_START &&
+    if (standby_state == FC_ACTIVE && imu_ready && remote_link_fresh() && thr >= THR_MOTOR_START &&
         (flight_state == NORMAL || flight_state == FIX_HEIGHT))
     {
         z = (int16_t)z;
@@ -138,13 +140,83 @@ void flight_motor_control(void)
     motor_set_speed(&right_bottom_motor);
 }
 
+static void reset_pid_history(PID_struct *pid)
+{
+    pid->target = pid->measure = pid->err = pid->last_err = 0.0f;
+    pid->integral = pid->output = 0.0f;
+}
+
+// A sleeping aircraft may be moved. Do not reuse old attitude or derivatives.
+static void resume_sensors(void)
+{
+    unsigned i;
+    Common_IMU_Reset();
+    memset(&gyro_accel_data, 0, sizeof gyro_accel_data);
+    memset(&last_gyro_accel_data, 0, sizeof last_gyro_accel_data);
+    memset(&euler_angle, 0, sizeof euler_angle);
+    for (i = 0; i < 3; ++i)
+    {
+        kfs[i].LastP = 0.02f;
+        kfs[i].Now_P = kfs[i].Kg = kfs[i].out = 0.0f;
+    }
+    reset_pid_history(&pitch_pid);
+    reset_pid_history(&roll_pid);
+    reset_pid_history(&yaw_pid);
+    reset_pid_history(&groy_x_pid);
+    reset_pid_history(&groy_y_pid);
+    reset_pid_history(&groy_z_pid);
+    failures = 0;
+    // Never clear an IMU fault previously latched until power cycle.
+    if (imu_ready) imu_ready = mpu6050_restart();
+    if (!imu_ready) myprintf("Wake: IMU fault, motors locked until reset\r\n");
+}
+
+// Only ctrl calls this function. The lower-priority radio task can request
+// wake, but it cannot arm while asleep, calibrating or waiting for low throttle.
+uint8_t flight_standby_update(void)
+{
+    static TickType_t idle_since;
+    static uint8_t counting;
+    TickType_t now;
+    if (standby_state == FC_SLEEP) return 1;
+    if (standby_state == FC_WAKING)
+    {
+        resume_sensors();
+        standby_state = FC_WAIT_LOW;
+        return 1;
+    }
+
+    if ((flight_state != IDLE && flight_state != NORMAL) ||
+        remote_data.thr >= THR_MOTOR_START ||
+        left_top_motor.speed || right_top_motor.speed ||
+        left_bottom_motor.speed || right_bottom_motor.speed)
+    {
+        counting = 0;
+        return 0;
+    }
+    now = xTaskGetTickCount();
+    if (!counting)
+    {
+        idle_since = now;
+        counting = 1;
+        return 0;
+    }
+    if (now - idle_since < pdMS_TO_TICKS(FLIGHT_STANDBY_MS)) return 0;
+
+    counting = 0;
+    flight_state = IDLE;
+    standby_state = FC_SLEEP;
+    flight_height_reset();
+    flight_motor_control();  // keep all four PWM compare registers at zero
+    if (!mpu6050_sleep()) myprintf("Standby: MPU6050 sleep command failed\r\n");
+    return 1;
+}
+
 void flight_height_reset(void)
 {
     // Preserve the gains. Discard all control history between acquisitions.
     fix_height = 0;
-    fix_height_pid.target = fix_height_pid.measure = 0.0f;
-    fix_height_pid.err = fix_height_pid.last_err = 0.0f;
-    fix_height_pid.integral = fix_height_pid.output = 0.0f;
+    reset_pid_history(&fix_height_pid);
 }
 
 static float height_limit(float value)

@@ -105,5 +105,7 @@ typedef struct
 } Euler_struct;
 // 1: 成功，0: 失败（失败时不发布不完整的数据）
 uint8_t mpu6050_init(void);
+uint8_t mpu6050_sleep(void);
+uint8_t mpu6050_restart(void);
 uint8_t mpu6050_Get_Data(Groy_Accel_struct *data);
 #endif

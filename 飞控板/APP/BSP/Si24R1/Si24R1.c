@@ -335,6 +335,22 @@ void process_flight_state(uint8_t receive_result)
     last_rx = now;
     remote_state = REMOTE_CONNECTED;
     remote_data = packet;
+    if (standby_state != FC_ACTIVE)
+    {
+        // 只接受校验通过的新帧。保留低油门关机事件，禁止任何解锁进度。
+        flight_state = IDLE;
+        thr_state = FREE;
+        if (!packet.shutdown && packet.thr < THR_MOTOR_START)
+        {
+            if (standby_state == FC_SLEEP && packet.fix_height)
+                standby_state = FC_WAKING;
+            else if (standby_state == FC_WAIT_LOW && !packet.fix_height && flight_imu_ready())
+                standby_state = FC_ACTIVE;
+        }
+        // 唤醒键到此为止，不得传给定高逻辑或解锁状态机。
+        remote_data.fix_height = 0;
+        return;
+    }
     if (remote_data.shutdown && remote_data.thr < THR_MOTOR_START)
     {
         flight_state = IDLE;

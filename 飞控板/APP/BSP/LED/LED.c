@@ -31,6 +31,29 @@ void led_toggle(LED_struct *led)
 void LED_task(int remote_state, int flight_state)
 {
     static uint8_t count = 0;
+    static uint8_t sleep_count = 0;
+    if (standby_state == FC_SLEEP)
+    {
+        // 每 3 秒闪一次左后灯，避免误认为已关机。
+        led_off(&left_top_led);
+        led_off(&right_top_led);
+        led_off(&right_bottom_led);
+        if (sleep_count == 0) led_on(&left_bottom_led);
+        else led_off(&left_bottom_led);
+        if (++sleep_count == 30) sleep_count = 0;
+        count = 0;
+        return;
+    }
+    sleep_count = 0;
+    if (standby_state == FC_WAKING || standby_state == FC_WAIT_LOW)
+    {
+        led_off(&left_top_led);
+        led_off(&right_top_led);
+        if (count == 0) { led_on(&left_bottom_led); led_on(&right_bottom_led); }
+        else { led_off(&left_bottom_led); led_off(&right_bottom_led); }
+        count = (count == 0);
+        return;
+    }
     // 前两个灯表示连接状态
     // 1. 判断当前连接状态
     if(remote_state == REMOTE_CONNECTED)

@@ -31,6 +31,17 @@ static float Q_rsqrt(float number)
 }
 
 static float normAccz; /* z轴上的加速度 */
+static struct { float x, y, z; } GyroIntegError;
+static Quaternion_Struct NumQ = {1, 0, 0, 0};
+
+void Common_IMU_Reset(void)
+{
+    GyroIntegError.x = GyroIntegError.y = GyroIntegError.z = 0.0f;
+    NumQ.q0 = 1.0f;
+    NumQ.q1 = NumQ.q2 = NumQ.q3 = 0.0f;
+    normAccz = 0.0f;
+}
+
 /**
  * @description: 根据mpu的6轴数据, 获取表征姿态的欧拉角
  * @param {GyroAccel_Struct} *gyroAccel mpu的6轴数据
@@ -49,10 +60,8 @@ void Common_IMU_GetEulerAngle(Groy_Accel_struct *gyroAccel,
         float z;
     } Gravity, Acc, Gyro, AccGravity;
 
-    static struct V GyroIntegError = {0};
     static float KpDef = 0.8f;
     static float KiDef = 0.0003f;
-    static Quaternion_Struct NumQ = {1, 0, 0, 0};
     float q0_t, q1_t, q2_t, q3_t;
     // float NormAcc;
     float NormQuat;
