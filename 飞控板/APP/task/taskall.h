@@ -30,7 +30,7 @@ typedef enum
 }Flight_State;
 
 // 连续停桨满 3 分钟后上锁省电。唤醒和解锁是两个独立动作。
-#define FLIGHT_STANDBY_MS  (3UL * 60UL * 1000UL)
+#define FLIGHT_STANDBY_MS  (1UL * 60UL * 1000UL)
 typedef enum {
     FC_ACTIVE = 0, FC_SLEEP, FC_WAKING, FC_WAIT_LOW
 } Standby_State;
