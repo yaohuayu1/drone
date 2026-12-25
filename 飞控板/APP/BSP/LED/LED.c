@@ -70,7 +70,14 @@ void LED_task(int remote_state, int flight_state)
     }
             // 后两个灯表示飞行状态
         // 2. 判断当前飞行状态
-    if (flight_state == NORMAL && (vertical.phase == V_RETURN || vertical.phase == V_FLARE))
+    if ((flight_state == NORMAL || flight_state == FIX_HEIGHT) && vertical.phase == V_LAND)
+    {
+        // 测距闭环缓降时两灯同时三闪。
+        if (count % 10 == 0 || count % 10 == 2 || count % 10 == 4)
+        { led_on(&left_bottom_led); led_on(&right_bottom_led); }
+        else { led_off(&left_bottom_led); led_off(&right_bottom_led); }
+    }
+    else if (flight_state == NORMAL && (vertical.phase == V_RETURN || vertical.phase == V_FLARE))
     {
         // 退出交接或近地收油时两灯同时双闪。
         if (count % 10 == 0 || count % 10 == 2)

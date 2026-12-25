@@ -14,15 +14,26 @@
 #define V_SPEED_P           0.080f
 #define V_SPEED_I           0.055f
 #define V_MAX_CORRECTION   80.0f
-#define V_MANUAL_MAX      620.0f
+#define V_MANUAL_MAX      550.0f
+#define V_MANUAL_RISE     140.0f
+#define V_MANUAL_UP_MM_S  300.0f
+#define V_AIR_MM          100.0f
+#define V_ASSUMED_HOVER   450.0f
+#define V_ABORT_STICK     120
+#define V_TRIM_ZONE_MM    260.0f
+#define V_TRIM_MAX         55.0f
+#define V_TRIM_RATE        12.0f
 
-typedef enum { V_MANUAL, V_ACQUIRE, V_HOLD, V_FLARE, V_RETURN } VerticalPhase;
+typedef enum { V_MANUAL, V_ACQUIRE, V_HOLD, V_FLARE, V_RETURN, V_LAND } VerticalPhase;
 typedef struct {
     volatile VerticalPhase phase;
     float pwm, hover, correction;
     float height_mm, target_mm, speed_mm_s, command_mm_s;
     float prev_mm, integral, rate, anchor_mm, anchor_pwm, rundown_s;
+    float powered_s, manual_bias, landing_trim, window_s, window_mm;
     uint16_t entry_stick;
+    volatile uint8_t airborne;
+    uint8_t good, elevated, calibrated, bottom_latched;
     uint8_t stable, near_count;
 } VerticalControl;
 
@@ -32,6 +43,8 @@ extern uint16_t fix_height;
 void vertical_reset(void);
 void vertical_begin(void);
 void vertical_release(void);
+void vertical_missed(void);
+void vertical_range_lost(void);
 uint8_t vertical_sample(uint16_t distance, float cosine, float accel_g,
                         float dt, int16_t stick);
 // Returns 1 only after a completed power rundown. Caller must disarm.

@@ -352,9 +352,9 @@ void process_flight_state(uint8_t receive_result)
         remote_data.shutdown = 0;
         return;
     }
-    // 低杆在辅助模式下是下降指令，单按电源键不能把电源关掉。
-    if (flight_state == FIX_HEIGHT || vertical.phase == V_FLARE ||
-        vertical.phase == V_RETURN) remote_data.shutdown = 0;
+    // 离地后低杆是下降指令，单按电源键不能把电源关掉。
+    if (vertical.airborne || vertical.pwm > 0.0f || flight_state == FIX_HEIGHT)
+        remote_data.shutdown = 0;
     if (standby_state != FC_ACTIVE)
     {
         // 只接受校验通过的新帧。保留低油门关机事件，禁止任何解锁进度。
@@ -380,7 +380,8 @@ void process_flight_state(uint8_t receive_result)
     {
         if (flight_imu_ready()) process_unlock(now);
     }
-    else if (mode_event && vertical.phase != V_FLARE && vertical.phase != V_RETURN)
+    else if (mode_event && (vertical.phase == V_MANUAL || vertical.phase == V_ACQUIRE ||
+                            vertical.phase == V_HOLD))
     {
         if (flight_state == FIX_HEIGHT) flight_state = NORMAL;
         else if (remote_data.thr >= THR_MOTOR_START) flight_state = FIX_HEIGHT;

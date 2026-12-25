@@ -39,25 +39,64 @@ void vertical_begin(void)
     }
 }
 
-// Do not feed the stick straight through when its meaning changes, especially
-// at full climb or full descent. Match the current output before handing back.
+// Preserve the observation history across mode changes, never across disarm.
 void vertical_release(void)
 {
-    float pwm = vertical.pwm;
-    float hover = vertical.hover;
-    VerticalPhase old = vertical.phase;
-    if (old == V_FLARE || old == V_RETURN)
+    VerticalControl *v = &vertical;
+    fix_height = 0;
+    v->stable = v->near_count = 0;
+    v->window_s = v->landing_trim = 0.0f;
+    v->rate = v->command_mm_s = 0.0f;
+    if (v->phase == V_ACQUIRE) v->phase = V_MANUAL;
+    if (v->phase == V_HOLD || v->phase == V_LAND)
     {
-        fix_height = 0;
-        return;
+        v->rundown_s = 0.0f;
+        v->phase = V_RETURN;
     }
-    vertical_reset();
-    vertical.pwm = pwm;
-    if (old == V_HOLD)
+}
+
+void vertical_missed(void)
+{
+    vertical.stable = vertical.near_count = vertical.elevated = 0;
+    vertical.window_s = 0.0f;
+}
+
+void vertical_range_lost(void)
+{
+    VerticalControl *v = &vertical;
+    // Losing a climb limit at full stick must not release all the remaining
+    // power. Keep the same handover protection as a lost assisted range.
+    if (v->good && v->airborne && v->hover > 0.0f &&
+        (v->phase == V_MANUAL || v->phase == V_ACQUIRE))
     {
-        vertical.hover = hover;
-        vertical.phase = V_RETURN;
+        v->hover = clampf_v(v->hover + v->manual_bias, 350.0f, 550.0f);
+        v->manual_bias = v->rundown_s = 0.0f;
+        v->phase = V_RETURN;
     }
+    vertical_missed();
+    v->good = 0;
+    v->speed_mm_s = 0.0f;
+    if (v->phase == V_HOLD || v->phase == V_LAND)
+        vertical_release();
+}
+
+static void observe_airborne(VerticalControl *v, float mm)
+{
+    if (v->pwm >= 350.0f &&
+        ((mm >= V_AIR_MM && v->height_mm >= V_AIR_MM) ||
+         (mm >= 50.0f && v->speed_mm_s >= 100.0f)))
+    {
+        if (v->elevated < 3) ++v->elevated;
+        if (v->elevated >= 3)
+        {
+            v->airborne = 1;
+            // Only a starting estimate until steady hover has been observed.
+            if (v->hover == 0.0f)
+                v->hover = clampf_v(v->pwm - (v->speed_mm_s >= 100.0f ? 50.0f : 0.0f),
+                                    350.0f, 500.0f);
+        }
+    }
+    else v->elevated = 0;
 }
 
 static void acquire(float mm, int16_t stick)
@@ -78,9 +117,15 @@ static void acquire(float mm, int16_t stick)
         v->stable = 1;
         return;
     }
-    if (++v->stable < 7) return;
-    v->entry_stick = (uint16_t)stick;
+    if (v->stable < 7) ++v->stable;
+    if (v->stable < 7 || fabsf(v->speed_mm_s) > 75.0f) return;
     v->hover = v->pwm;
+    v->calibrated = 1;
+    v->manual_bias = 0.0f;
+    if (v->phase != V_ACQUIRE) return;
+    v->airborne = 1;
+    v->integral = v->correction = v->rate = 0.0f;
+    v->entry_stick = (uint16_t)stick;
     v->prev_mm = v->height_mm = v->target_mm = mm;
     fix_height = (uint16_t)(mm + 0.5f);
     v->phase = V_HOLD;
@@ -96,6 +141,81 @@ static float stick_rate(const VerticalControl *v, int16_t stick)
     return 0.0f;
 }
 
+static float descent_limit(float mm)
+{
+    return clampf_v((mm - 160.0f) * 0.8f, V_NEAR_MM_S, V_DOWN_MM_S);
+}
+
+// Upper and lower envelopes for manual collective. A steady stick within
+// the envelopes still commands PWM. Integrate only while limiting a climb.
+static float manual_limit(VerticalControl *v, float target, float dt)
+{
+    float up, ceiling, floor, error;
+    if (!v->airborne || v->good < 3 || v->hover <= 0.0f) return target;
+    up = clampf_v((V_CEILING_MM - v->height_mm) * 1.5f, 0.0f, V_MANUAL_UP_MM_S);
+    error = up - v->speed_mm_s;
+    ceiling = v->hover + v->manual_bias + 0.11f * error;
+    // Follow a slow initial spool-up until the first sign of climbing.
+    if (!v->calibrated && fabsf(v->speed_mm_s) < 60.0f && up == V_MANUAL_UP_MM_S &&
+        v->pwm > v->hover && v->pwm < 500.0f && target >= v->pwm)
+        v->hover = v->pwm;
+    if (target >= ceiling && (error < 0.0f || v->pwm >= ceiling - 2.0f))
+        v->manual_bias = clampf_v(v->manual_bias + 0.10f * error * dt, -75.0f, 75.0f);
+    else if (v->manual_bias > 0.0f)
+        v->manual_bias = approach(v->manual_bias, 0.0f, 20.0f * dt);
+    // Catch a rapid pull through the lower stick range before bottom.
+    floor = v->hover + v->manual_bias - 0.10f * (descent_limit(v->height_mm) + v->speed_mm_s);
+    floor = clampf_v(floor, v->hover - 115.0f, v->hover + 90.0f);
+    if (v->speed_mm_s >= -50.0f && floor > v->pwm) floor = v->pwm;
+    if (floor > V_MANUAL_MAX) floor = V_MANUAL_MAX;
+    ceiling = clampf_v(ceiling, floor, V_MANUAL_MAX);
+    return clampf_v(target, floor, ceiling);
+}
+
+// Extra trim is available only for a persistent bottom command. Check both
+// net progress over a window and estimated speed, not a single slow frame.
+static void trim_landing(VerticalControl *v, float dt)
+{
+    if (v->height_mm > V_TRIM_ZONE_MM || v->prev_mm > V_TRIM_ZONE_MM ||
+        v->speed_mm_s < -135.0f)
+    {
+        v->window_s = 0.0f;
+        v->landing_trim = approach(v->landing_trim, 0.0f, 35.0f * dt);
+        return;
+    }
+    // A climb that has just peaked is not a stalled descent.
+    if (v->speed_mm_s > 75.0f)
+    {
+        v->window_s = 0.0f;
+        return;
+    }
+    if (v->window_s == 0.0f) v->window_mm = v->height_mm;
+    v->window_s += dt;
+    if (v->window_s >= 0.40f)
+    {
+        if (v->window_mm - v->height_mm < 22.0f && fabsf(v->speed_mm_s) < 75.0f)
+            v->landing_trim = clampf_v(v->landing_trim + V_TRIM_RATE * v->window_s,
+                                        0.0f, V_TRIM_MAX);
+        v->window_s = 0.0f;
+    }
+}
+
+static void begin_landing(VerticalControl *v)
+{
+    if (v->phase != V_HOLD)
+    {
+        v->hover = clampf_v(v->hover + v->manual_bias, 350.0f, 550.0f);
+        v->manual_bias = v->integral = 0.0f;
+        v->correction = clampf_v(-V_SPEED_P * v->speed_mm_s,
+                                 -V_MAX_CORRECTION, V_MAX_CORRECTION);
+    }
+    v->rate = v->command_mm_s = v->window_s = v->landing_trim = 0.0f;
+    v->rundown_s = 0.0f;
+    v->target_mm = v->height_mm;
+    v->stable = v->near_count = 0;
+    v->phase = V_LAND;
+}
+
 uint8_t vertical_sample(uint16_t distance, float cosine, float accel_g,
                         float dt, int16_t stick)
 {
@@ -104,12 +224,13 @@ uint8_t vertical_sample(uint16_t distance, float cosine, float accel_g,
     if (distance < 40 || distance > 2000 || !(cosine >= 0.90f && cosine <= 1.01f))
         return 0;
     mm = distance * cosine;
-    if (v->phase == V_ACQUIRE)
+    if (!v->good)
     {
-        acquire(mm, stick);
-        return 1;
+        v->prev_mm = v->height_mm = mm;
+        v->speed_mm_s = 0.0f;
+        dt = 0.024f;
     }
-    if (v->phase != V_HOLD || !(dt >= 0.010f && dt <= 0.072f)) return 0;
+    else if (!(dt >= 0.010f && dt <= 0.072f)) return 0;
     // A discontinuity may be an obstacle or a bad reading. Do not integrate it.
     if (fabsf(mm - v->prev_mm) > 30.0f + 1800.0f * dt) return 0;
     measured = (mm - v->prev_mm) / dt;
@@ -122,22 +243,35 @@ uint8_t vertical_sample(uint16_t distance, float cosine, float accel_g,
     v->speed_mm_s += alpha * (measured - v->speed_mm_s) + (1.0f - alpha) * 0.45f * dv;
     v->height_mm += dt / (0.045f + dt) * (mm - v->height_mm);
 
-    // Only a deliberate bottom command and repeated near-ground observations
-    // allow the final rundown. A single bad reading cannot declare touchdown.
-    if (stick < THR_MOTOR_START && mm <= V_LAND_MM && v->height_mm <= V_LAND_MM &&
-        fabsf(v->speed_mm_s) < 180.0f)
+    if (v->good < 3) ++v->good;
+    observe_airborne(v, mm);
+    if (v->phase == V_MANUAL || v->phase == V_ACQUIRE)
+    {
+        acquire(mm, stick);
+        return 1;
+    }
+    if (v->phase != V_HOLD && v->phase != V_LAND) return 1;
+
+    // A bottom command, four consecutive low readings, low speed and
+    // no active braking boost (allow 4 PWM of noise) are required.
+    // Never cut power on a stall timer.
+    if (v->phase == V_LAND && stick < V_ABORT_STICK &&
+        mm <= V_LAND_MM && v->height_mm <= V_LAND_MM &&
+        v->speed_mm_s > -180.0f && v->speed_mm_s < 55.0f &&
+        v->pwm <= v->hover + v->integral - v->landing_trim + 4.0f)
     {
         if (++v->near_count >= 4)
         {
             v->phase = V_FLARE;
+            fix_height = 0;
             return 1;
         }
     }
     else v->near_count = 0;
 
-    desired = stick_rate(v, stick);
+    desired = v->phase == V_LAND ? -V_DOWN_MM_S : stick_rate(v, stick);
     up = clampf_v((V_CEILING_MM - v->height_mm) * 1.5f, 0.0f, V_UP_MM_S);
-    down = clampf_v((v->height_mm - 160.0f) * 0.8f, V_NEAR_MM_S, V_DOWN_MM_S);
+    down = descent_limit(v->height_mm);
     desired = clampf_v(desired, -down, up);
     // Centre brakes immediately. A new climb/descent command is ramped.
     if (desired == 0.0f || desired * v->rate < 0.0f)
@@ -152,17 +286,23 @@ uint8_t vertical_sample(uint16_t distance, float cosine, float accel_g,
     v->target_mm = clampf_v(v->target_mm, 40.0f, V_CEILING_MM);
     fix_height = (uint16_t)(v->target_mm + 0.5f);
 
-    // Height P -> rate target; rate PI -> differential collective PWM.
-    v->command_mm_s = clampf_v(v->rate + V_HEIGHT_P * (v->target_mm - v->height_mm),
-                                -down, up);
+    // Height P for hold only. Landing tracks the descent rate directly,
+    // otherwise a lagging target above the aircraft can brake it to a stop.
+    v->command_mm_s = v->phase == V_LAND ? v->rate :
+        clampf_v(v->rate + V_HEIGHT_P * (v->target_mm - v->height_mm), -down, up);
     error = v->command_mm_s - v->speed_mm_s;
     step = V_SPEED_I * error * dt;
+    // Do not accumulate a downward bias while braking a climb. Near the
+    // floor this would add to landing trim after the aircraft reverses.
+    if (v->phase == V_LAND && v->speed_mm_s > 75.0f && v->integral <= 0.0f)
+        step = 0.0f;
     out = V_SPEED_P * error + v->integral;
     if (!((out >= V_MAX_CORRECTION && step > 0.0f) ||
           (out <= -V_MAX_CORRECTION && step < 0.0f)))
         v->integral = clampf_v(v->integral + step, -28.0f, 28.0f);
-    v->correction = clampf_v(V_SPEED_P * error + v->integral,
-                             -V_MAX_CORRECTION, V_MAX_CORRECTION);
+    if (v->phase == V_LAND) trim_landing(v, dt);
+    v->correction = clampf_v(V_SPEED_P * error + v->integral - v->landing_trim,
+                             -V_MAX_CORRECTION - v->landing_trim, V_MAX_CORRECTION);
     return 1;
 }
 
@@ -171,7 +311,39 @@ uint8_t vertical_step(int16_t stick, float dt)
     VerticalControl *v = &vertical;
     float target = manual_pwm(stick);
     dt = clampf_v(dt, 0.0f, 0.012f);
-    if (v->phase == V_HOLD)
+    if (v->phase == V_MANUAL || v->phase == V_ACQUIRE)
+    {
+        // If the laser cannot see the floor, avoid snapping to zero after
+        // sustained flight-level power. This never authorises a thrust rise.
+        if (!v->airborne && v->pwm >= 380.0f && !v->good)
+        {
+            v->powered_s += dt;
+            if (v->powered_s >= 0.20f) v->airborne = 1;
+        }
+        else v->powered_s = 0.0f;
+    }
+    // A bottom command during the first few range frames must not cut
+    // power merely because the airborne observation is not complete yet.
+    if (stick < THR_MOTOR_START && (v->elevated || (v->pwm >= 380.0f && !v->good)))
+        v->airborne = 1;
+    if (stick >= V_ABORT_STICK) v->bottom_latched = 0;
+    else if (stick < THR_MOTOR_START && v->airborne && v->pwm > 0.0f)
+        v->bottom_latched = 1;
+    if (v->bottom_latched &&
+        (v->phase == V_MANUAL || v->phase == V_ACQUIRE || v->phase == V_HOLD ||
+         (v->phase == V_RETURN && v->rundown_s == 0.0f && v->good >= 3)))
+    {
+        if (v->good >= 3 && v->hover > 0.0f) begin_landing(v);
+        else
+        {
+            if (v->hover == 0.0f) v->hover = V_ASSUMED_HOVER;
+            v->phase = V_RETURN;
+            v->rundown_s = 0.0f;
+        }
+    }
+    if (v->phase == V_LAND && stick >= V_ABORT_STICK)
+        vertical_release();
+    if (v->phase == V_HOLD || v->phase == V_LAND)
     {
         v->pwm = approach(v->pwm, v->hover + v->correction, 600.0f * dt);
         return 0;
@@ -181,14 +353,17 @@ uint8_t vertical_step(int16_t stick, float dt)
         // Reject bottom-stick jitter during flare. Once final power-down
         // has begun, stick movement must not cause a ground restart.
         if (stick < THR_MOTOR_START ||
-            (v->phase == V_FLARE && (stick < 120 || v->rundown_s >= 0.50f)))
+            (v->phase == V_RETURN && v->bottom_latched) ||
+            (v->phase == V_FLARE && (stick < V_ABORT_STICK || v->rundown_s >= 0.50f)))
         {
             // Below 40 mm there is no reliable range. Avoid removing most
             // thrust during the last centimetres, then finish the rundown.
             float slope;
             v->rundown_s += dt;
             if (v->phase == V_FLARE)
-                slope = v->rundown_s < 0.50f ? 32.0f : 400.0f;
+                slope = v->rundown_s < 1.00f ? 26.0f : 400.0f;
+            else if (v->pwm > v->hover + 10.0f)
+                slope = 260.0f;
             else
                 slope = v->rundown_s < 0.70f ? 35.0f : 90.0f;
             v->pwm = approach(v->pwm, 0.0f, slope * dt);
@@ -196,11 +371,13 @@ uint8_t vertical_step(int16_t stick, float dt)
         }
         v->phase = V_RETURN;
         v->rundown_s = 0.0f;
-        if (fabsf(target - v->pwm) <= 30.0f)
+        if (fabsf(target - v->pwm) <= 30.0f &&
+            (v->good >= 3 || target <= v->hover + 10.0f))
         {
             float applied = v->pwm;
-            vertical_reset();
-            v->pwm = approach(applied, target, 600.0f * dt);
+            v->phase = V_MANUAL;
+            v->stable = 0;
+            v->pwm = approach(applied, manual_limit(v, target, dt), 600.0f * dt);
         }
         else
         {
@@ -208,17 +385,25 @@ uint8_t vertical_step(int16_t stick, float dt)
             if (target > v->hover)
             {
                 target = v->hover;
-                if (target > v->pwm) target = v->pwm;
+                if (v->good < 3 && target > v->pwm) target = v->pwm;
             }
+            if (target < v->pwm && v->good >= 3)
+                target = manual_limit(v, target, dt);
             v->pwm = approach(v->pwm, target, 140.0f * dt);
         }
         return 0;
     }
-    if (stick < THR_MOTOR_START) v->pwm = 0.0f;
+    if (stick < THR_MOTOR_START)
+    {
+        v->pwm = 0.0f;
+        v->stable = v->elevated = 0;
+    }
     else
     {
+        float rise = v->pwm < 350.0f ? 580.0f : V_MANUAL_RISE;
+        target = manual_limit(v, target, dt);
         if (v->pwm < THR_MOTOR_START) v->pwm = THR_MOTOR_START;
-        v->pwm = approach(v->pwm, target, (target > v->pwm ? 650.0f : 900.0f) * dt);
+        v->pwm = approach(v->pwm, target, (target > v->pwm ? rise : 360.0f) * dt);
     }
     return 0;
 }

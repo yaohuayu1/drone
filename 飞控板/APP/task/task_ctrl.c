@@ -24,7 +24,7 @@ static volatile uint32_t request_id;   // zero = no range samples requested
 static volatile Height_Sample pending;
 static TickType_t last_tick;
 
-// 低优先级任务独占 I2C2。进入定高时先丢掉可能在按键前产生的那一帧。
+// 低优先级任务独占 I2C2。解锁后先丢掉上一轮留下的测距帧。
 static void height_poll(void)
 {
     static uint32_t flushed_id;
@@ -102,52 +102,90 @@ static void height_stop(Height_State reason)
     taskENTER_CRITICAL();
     request_id = 0;
     pending.status = TOF_WAIT;
-    // 测距异常或油门到底时退出定高，避免恢复后突然重新加油。
-    if (reason != H_OFF && flight_state == FIX_HEIGHT) flight_state = NORMAL;
     taskEXIT_CRITICAL();
+    vertical_range_lost();
     vertical_release();
     last_tick = 0;
+    height_status = reason;
+}
+
+static void height_fault(Height_State reason)
+{
+    vertical_range_lost();
+    if (flight_state == FIX_HEIGHT)
+    {
+        vertical_release();
+        flight_state = NORMAL;
+    }
     height_status = reason;
 }
 
 static void height_update(void)
 {
     static uint32_t count;
+    static TickType_t acquire_tick;
     TickType_t now, elapsed;
     Height_Sample sample;
 
-    if (flight_state != FIX_HEIGHT || !flight_imu_ready() || !remote_link_fresh())
+    if ((flight_state != NORMAL && flight_state != FIX_HEIGHT) ||
+        !flight_imu_ready() || !remote_link_fresh() || standby_state != FC_ACTIVE)
     {
         if (request_id) height_stop(H_OFF);
         return;
     }
-    if (vertical.phase == V_RETURN || vertical.phase == V_FLARE)
+    if (vertical.phase == V_FLARE)
     {
-        height_stop(H_OFF);
+        if (request_id) height_stop(H_OFF);
         flight_state = NORMAL;
         return;
     }
-    if (vertical.phase != V_HOLD && remote_data.thr < THR_MOTOR_START)
+    if (!sensor_ready)
     {
-        height_stop(H_LOW_THR);
+        if (request_id) height_stop(H_NO_SENSOR);
+        height_fault(H_NO_SENSOR);
         return;
     }
-    if (!sensor_ready) { height_stop(H_NO_SENSOR); return; }
 
     now = xTaskGetTickCount();
     if (!request_id)
     {
-        vertical_begin();
-        height_status = H_WAIT;
-        last_tick = now;
         if (++count == 0) ++count;
         request_id = count;
+    }
+    // Keep observing in manual mode. The key only starts a new capture
+    // window, and no samples from an earlier arm cycle can satisfy it.
+    if (vertical.phase == V_LAND || vertical.phase == V_RETURN)
+        flight_state = NORMAL;
+    if (vertical.phase != V_HOLD && vertical.phase != V_LAND && height_status == H_LOCKED)
+        height_status = H_OFF;
+    if (flight_state == FIX_HEIGHT)
+    {
+        if (vertical.phase == V_MANUAL)
+        {
+            vertical_begin();
+            acquire_tick = now;
+            height_status = H_WAIT;
+        }
+        if (vertical.phase == V_ACQUIRE &&
+            (remote_data.thr < THR_MOTOR_START ||
+             now - acquire_tick >= pdMS_TO_TICKS(HEIGHT_ACQUIRE_MS)))
+        {
+            height_status = remote_data.thr < THR_MOTOR_START ? H_LOW_THR : H_TIMEOUT;
+            vertical_release();
+            flight_state = NORMAL;
+        }
+    }
+    else if (vertical.phase == V_ACQUIRE || vertical.phase == V_HOLD)
+    {
+        vertical_release();
+        height_status = H_OFF;
         return;
     }
-    if (now - last_tick >= pdMS_TO_TICKS(vertical.phase == V_HOLD ?
-                                         HEIGHT_STALE_MS : HEIGHT_ACQUIRE_MS))
+
+    if (vertical.good && now - last_tick >= pdMS_TO_TICKS(HEIGHT_STALE_MS))
     {
-        height_stop(H_TIMEOUT);
+        if (vertical.phase == V_ACQUIRE && !vertical.airborne) vertical_range_lost();
+        else height_fault(H_TIMEOUT);
         return;
     }
     taskENTER_CRITICAL();
@@ -155,29 +193,21 @@ static void height_update(void)
     pending.status = TOF_WAIT;
     taskEXIT_CRITICAL();
     if (sample.status == TOF_WAIT) return;
-    if (sample.status == TOF_IO_ERROR) { height_stop(H_BUS_ERROR); return; }
-    if (sample.status == TOF_INVALID || now - sample.tick >= pdMS_TO_TICKS(HEIGHT_STALE_MS))
-    {
-        // A missed frame is not a zero height. No fresh valid frame within
-        // three sensor periods causes a bounded handover to manual control.
-        vertical.stable = vertical.near_count = 0;
-        if (vertical.phase == V_HOLD) height_status = H_BAD_RANGE;
-        return;
-    }
+    if (sample.status == TOF_IO_ERROR) { height_fault(H_BUS_ERROR); return; }
     elapsed = sample.tick - last_tick;
-    if (!vertical_sample(sample.mm, Common_IMU_GetTiltCosine(),
+    if (sample.status != TOF_VALID || now - sample.tick >= pdMS_TO_TICKS(HEIGHT_STALE_MS) ||
+        !vertical_sample(sample.mm, Common_IMU_GetTiltCosine(),
                          Common_IMU_GetNormAccZ() / 16384.0f,
                          (float)elapsed / (float)configTICK_RATE_HZ, remote_data.thr))
     {
-        vertical.stable = vertical.near_count = 0;
-        if (vertical.phase == V_HOLD) height_status = H_BAD_RANGE;
+        vertical_missed();
+        if (vertical.phase == V_HOLD || vertical.phase == V_LAND)
+            height_status = H_BAD_RANGE;
         return;
     }
-    if (vertical.phase == V_HOLD)
-    {
-        last_tick = sample.tick;
+    last_tick = sample.tick;
+    if (vertical.phase == V_HOLD || vertical.phase == V_LAND)
         height_status = H_LOCKED;
-    }
     else if (vertical.phase == V_FLARE)
     {
         height_stop(H_OFF);
