@@ -39,6 +39,11 @@ void vertical_begin(void)
     }
 }
 
+static void reset_landing_window(VerticalControl *v)
+{
+    v->window_mm = v->window_goal_mm = v->window_s = 0.0f;
+}
+
 // Preserve the observation history across mode changes, never across disarm.
 void vertical_release(void)
 {
@@ -46,7 +51,8 @@ void vertical_release(void)
     fix_height = 0;
     v->stable = v->near_count = v->settled = 0;
     v->landing_bias = 0.0f;
-    v->window_mm = v->window_s = v->landing_trim = 0.0f;
+    reset_landing_window(v);
+    v->landing_trim = 0.0f;
     v->rate = v->command_mm_s = 0.0f;
     if (v->phase == V_ACQUIRE) v->phase = V_MANUAL;
     if (v->phase == V_HOLD || v->phase == V_LAND)
@@ -60,7 +66,7 @@ void vertical_missed(void)
 {
     vertical.stable = vertical.near_count = vertical.elevated = 0;
     vertical.valid_run = vertical.settled = 0;
-    vertical.window_mm = vertical.window_s = 0.0f;
+    reset_landing_window(&vertical);
 }
 
 void vertical_range_lost(void)
@@ -236,13 +242,13 @@ static void trim_landing(VerticalControl *v, float dt)
 
     if (v->valid_run < V_CAPTURE_FRAMES)
     {
-        v->window_mm = v->window_s = 0.0f;
+        reset_landing_window(v);
         return;
     }
     // Undo ground compensation first, then recover underestimated hover.
     if (excess > 35.0f || (!near_floor && v->landing_trim > 0.0f))
     {
-        v->window_mm = v->window_s = 0.0f;
+        reset_landing_window(v);
         if (v->landing_trim > 0.0f)
             v->landing_trim = approach(v->landing_trim, 0.0f, 35.0f * dt);
         else if (excess > learn_at)
@@ -251,11 +257,11 @@ static void trim_landing(VerticalControl *v, float dt)
                 -V_LAND_BIAS_MAX, V_LAND_BIAS_MAX);
         return;
     }
-    // Allow the speed loop to finish the initial ramp first.
-    if (requested < landing_limit(v->height_mm) ||
-        (near_floor && v->speed_mm_s > 75.0f))
+    // Count slow progress even during the initial ramp. Near the floor,
+    // avoid compounding the braking of a climb with ground compensation.
+    if (near_floor && v->speed_mm_s > 75.0f)
     {
-        v->window_mm = v->window_s = 0.0f;
+        reset_landing_window(v);
         return;
     }
     // First observation is the start, not a full interval of progress.
@@ -264,12 +270,15 @@ static void trim_landing(VerticalControl *v, float dt)
         v->window_mm = v->height_mm;
         return;
     }
+    // Compare against the distance actually commanded during this window.
+    // The first few frames and the near-ground taper run at different rates.
+    v->window_goal_mm += requested * dt;
     v->window_s += dt;
     if (v->window_s >= V_TRIM_WINDOW_S)
     {
         // Give the PI loop time to respond unless already near its limit.
         float fraction = near_floor || v->integral <= -24.0f ? 0.70f : 0.40f;
-        if (v->window_mm - v->height_mm < fraction * requested * v->window_s &&
+        if (v->window_mm - v->height_mm < fraction * v->window_goal_mm &&
             v->speed_mm_s > -(fraction + 0.10f) * requested)
         {
             if (near_floor && v->landing_trim < V_TRIM_MAX)
@@ -278,13 +287,28 @@ static void trim_landing(VerticalControl *v, float dt)
                 v->landing_bias = clampf_v(v->landing_bias - V_LAND_BIAS_RATE * v->window_s,
                                            -V_LAND_BIAS_MAX, V_LAND_BIAS_MAX);
         }
-        v->window_mm = v->window_s = 0.0f;
+        reset_landing_window(v);
     }
 }
 
-static void begin_landing(VerticalControl *v)
+static float ramp_rate(float rate, float desired, float dt)
 {
-    // Keep the learned hover, attitude control and manual mapping intact.
+    return approach(rate, desired, 1000.0f * dt);
+}
+
+static float landing_correction(const VerticalControl *v, float error)
+{
+    float out = V_SPEED_P * error + v->integral + (v->landing_bias - v->landing_trim);
+    // Apply the same overspeed brake on entry and on every new range frame.
+    if (error > V_LAND_OVERSPEED) out += 0.06f * (error - V_LAND_OVERSPEED);
+    return clampf_v(out, -V_MAX_CORRECTION - v->landing_trim, V_MAX_CORRECTION);
+}
+
+static void begin_landing(VerticalControl *v, float dt)
+{
+    float limit = landing_limit(v->height_mm);
+    float error;
+    // A settled hold improves the hover estimate but never gates landing.
     v->landing_bias = 0.0f;
     if (v->phase == V_HOLD && v->settled >= V_SETTLED_FRAMES)
         v->landing_bias = clampf_v(v->settled_pwm - (v->hover + v->integral),
@@ -294,10 +318,20 @@ static void begin_landing(VerticalControl *v)
     {
         v->hover = clampf_v(v->hover + v->manual_bias, 350.0f, 550.0f);
         v->manual_bias = v->integral = 0.0f;
-        v->correction = clampf_v(-V_SPEED_P * v->speed_mm_s,
-                                 -V_MAX_CORRECTION, V_MAX_CORRECTION);
     }
-    v->rate = v->command_mm_s = v->window_mm = v->window_s = v->landing_trim = 0.0f;
+    // Carry a descent through the switch. Never inherit a climb, an old
+    // altitude error, or a sink rate above the current near-ground limit.
+    v->rate = clampf_v(v->speed_mm_s, -limit, 0.0f);
+    v->rate = ramp_rate(v->rate, -limit, dt);
+    v->command_mm_s = v->rate;
+    reset_landing_window(v);
+    v->landing_trim = 0.0f;
+    error = v->command_mm_s - v->speed_mm_s;
+    v->correction = landing_correction(v, error);
+    // Avoid an entry boost for an in-range descent. Preserve both the
+    // correction floor and the overspeed brake if thrust is already low.
+    if (error <= 0.0f)
+        v->correction = clampf_v(v->pwm - v->hover, -V_MAX_CORRECTION, v->correction);
     v->rundown_s = 0.0f;
     v->target_mm = v->height_mm;
     v->stable = v->near_count = 0;
@@ -360,7 +394,13 @@ uint8_t vertical_sample(uint16_t distance, float cosine, float accel_g,
 
     // The applied PWM belongs to the previous stick sample. Observe it
     // before a bottom command on this same frame changes the requested rate.
-    if (v->phase == V_HOLD) observe_hold_pwm(v);
+    if (v->phase == V_HOLD)
+    {
+        observe_hold_pwm(v);
+        // vertical_step handles bottom stick in this same cycle. Do not
+        // integrate one last hold command if the radio and laser coincide.
+        if (stick < THR_MOTOR_START) return 1;
+    }
     desired = v->phase == V_LAND ? -V_LAND_FAST_MM_S : stick_rate(v, stick);
     up = clampf_v((V_CEILING_MM - v->height_mm) * 1.5f, 0.0f, V_UP_MM_S);
     down = v->phase == V_LAND ? landing_limit(v->height_mm) : descent_limit(v->height_mm);
@@ -371,7 +411,7 @@ uint8_t vertical_sample(uint16_t distance, float cosine, float accel_g,
         if (v->rate != 0.0f) v->target_mm = v->height_mm;
         v->rate = 0.0f;
     }
-    v->rate = approach(v->rate, desired, 1000.0f * dt);
+    v->rate = ramp_rate(v->rate, desired, dt);
     v->rate = clampf_v(v->rate, -down, up);
     v->target_mm += v->rate * dt;
     // Limit target lead only during an intentional move. At neutral even
@@ -397,16 +437,13 @@ uint8_t vertical_sample(uint16_t distance, float cosine, float accel_g,
     if (!((out >= V_MAX_CORRECTION && step > 0.0f) ||
           (out <= -V_MAX_CORRECTION && step < 0.0f)))
         v->integral = clampf_v(v->integral + step, -28.0f, 28.0f);
-    out = gain * error + v->integral;
     if (v->phase == V_LAND)
     {
         trim_landing(v, dt);
-        out += v->landing_bias - v->landing_trim;
-        // If sinking faster than commanded, brake without waiting for a window.
-        if (error > V_LAND_OVERSPEED) out += 0.06f * (error - V_LAND_OVERSPEED);
+        v->correction = landing_correction(v, error);
     }
-    v->correction = clampf_v(out,
-                             -V_MAX_CORRECTION - v->landing_trim, V_MAX_CORRECTION);
+    else
+        v->correction = clampf_v(gain * error + v->integral, -V_MAX_CORRECTION, V_MAX_CORRECTION);
     return 1;
 }
 
@@ -437,7 +474,7 @@ uint8_t vertical_step(int16_t stick, float dt)
         (v->phase == V_MANUAL || v->phase == V_ACQUIRE || v->phase == V_HOLD ||
          (v->phase == V_RETURN && v->rundown_s == 0.0f && v->good >= 3)))
     {
-        if (v->good >= 3 && v->hover > 0.0f) begin_landing(v);
+        if (v->good >= 3 && v->hover > 0.0f) begin_landing(v, dt);
         else
         {
             if (v->hover == 0.0f) v->hover = V_ASSUMED_HOVER;

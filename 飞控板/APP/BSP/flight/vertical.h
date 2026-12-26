@@ -41,7 +41,8 @@ typedef struct {
     float pwm, hover, correction;
     float height_mm, target_mm, speed_mm_s, command_mm_s;
     float prev_mm, integral, rate, anchor_mm, anchor_pwm, rundown_s;
-    float powered_s, manual_bias, landing_trim, window_s, window_mm;
+    float powered_s, manual_bias, landing_trim;
+    float window_s, window_mm, window_goal_mm;
     float settled_pwm, landing_bias;
     uint16_t entry_stick;
     volatile uint8_t airborne;
