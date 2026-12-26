@@ -23,6 +23,14 @@
 #define V_AIR_MM          100.0f
 #define V_ASSUMED_HOVER   450.0f
 #define V_ABORT_STICK     120
+// Bottom-stick landing only. Keep pilot-requested descent limits unchanged.
+#define V_LAND_FAST_MM_S  300.0f
+#define V_LAND_SLOW_MM_S   85.0f
+#define V_LAND_BIAS_MAX    24.0f
+#define V_TRIM_WINDOW_S     0.40f
+#define V_LAND_OVERSPEED   65.0f
+#define V_SETTLED_FRAMES    8U
+#define V_LAND_BIAS_RATE    8.0f
 #define V_TRIM_ZONE_MM    260.0f
 #define V_TRIM_MAX         55.0f
 #define V_TRIM_RATE        12.0f
@@ -34,10 +42,11 @@ typedef struct {
     float height_mm, target_mm, speed_mm_s, command_mm_s;
     float prev_mm, integral, rate, anchor_mm, anchor_pwm, rundown_s;
     float powered_s, manual_bias, landing_trim, window_s, window_mm;
+    float settled_pwm, landing_bias;
     uint16_t entry_stick;
     volatile uint8_t airborne;
     uint8_t good, elevated, calibrated, bottom_latched;
-    uint8_t stable, near_count, valid_run;
+    uint8_t stable, near_count, valid_run, settled;
 } VerticalControl;
 
 extern VerticalControl vertical;
