@@ -28,9 +28,12 @@
 #define V_LAND_SLOW_MM_S   85.0f
 // Start tapering at ~738 mm. The final power rundown still needs V_LAND_MM.
 #define V_LAND_TAPER        0.45f
-#define V_SOFT_MM         200.0f
+#define V_APPROACH_MM     350.0f
+#define V_SOFT_MM         250.0f
 #define V_SOFT_EXIT_MM    (V_SOFT_MM + 10.0f)
+// Once inside V_SOFT_MM the collective can only hold or ramp down.
 #define V_SOFT_FALL_PWM_S  60.0f
+#define V_SOFT_MIN_PWM_S    5.0f
 #define V_SOFT_SLOW_ERR    15.0f
 #define V_LAND_BRAKE_ERR   35.0f
 #define V_LAND_BIAS_MAX    24.0f
@@ -51,6 +54,7 @@ typedef struct {
     float powered_s, manual_bias, landing_trim;
     float window_s, window_mm, window_goal_mm;
     float settled_pwm, landing_bias;
+    float motor_pwm, support_pwm, approach_mm_s, accel_bias_g;
     uint16_t entry_stick;
     volatile uint8_t airborne;
     uint8_t good, elevated, calibrated, bottom_latched;

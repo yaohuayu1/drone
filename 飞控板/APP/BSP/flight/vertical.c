@@ -233,7 +233,10 @@ static float landing_limit(float mm)
 static void trim_landing(VerticalControl *v, float dt)
 {
     float requested = -v->command_mm_s;
-    uint8_t near_floor = v->height_mm <= V_TRIM_ZONE_MM && v->prev_mm <= V_TRIM_ZONE_MM;
+    // Keep a small exit margin once trim is active. Otherwise range
+    // noise can keep removing the trim at 260 mm before the glide starts.
+    float zone = V_TRIM_ZONE_MM + (v->landing_trim > 0.0f ? 10.0f : 0.0f);
+    uint8_t near_floor = v->height_mm <= zone && v->prev_mm <= zone;
     float excess = -v->speed_mm_s - requested;
     // A slowing target in the taper creates brief tracking lag. Keep
     // braking, but avoid treating that lag as a persistent thrust deficit.
@@ -299,7 +302,7 @@ static float ramp_rate(float rate, float desired, float dt)
 static float landing_correction(const VerticalControl *v, float error)
 {
     float out = V_SPEED_P * error + v->integral + (v->landing_bias - v->landing_trim);
-    // Apply the same overspeed brake on entry and on every new range frame.
+    // This is a request only. landing_pwm rejects any rise in the final glide.
     if (error > V_LAND_OVERSPEED) out += 0.06f * (error - V_LAND_OVERSPEED);
     return clampf_v(out, -V_MAX_CORRECTION - v->landing_trim, V_MAX_CORRECTION);
 }
@@ -338,17 +341,37 @@ static void begin_landing(VerticalControl *v, float dt)
     v->phase = V_LAND;
 }
 
+// Estimate the collective needed for level flight from the lagged motor
+// command and vertical acceleration. Correct slow IMU drift using the
+// range-anchored change in vertical velocity. Only used during landing.
+static void observe_landing(VerticalControl *v, float accel_g, float dv,
+                            float speed_change, float dt)
+{
+    float load = 1.0f;
+    v->motor_pwm += dt / (0.050f + dt) * (v->pwm - v->motor_pwm);
+    if (accel_g > 0.8f && accel_g < 1.2f)
+        load = accel_g - v->accel_bias_g;
+    v->support_pwm += dt / (0.070f + dt) * (v->motor_pwm / load - v->support_pwm);
+    v->accel_bias_g = clampf_v(v->accel_bias_g +
+        ((dv - speed_change) / 9810.0f - dt * v->accel_bias_g) / (0.35f + dt),
+        -0.03f, 0.03f);
+    v->approach_mm_s += dt / (0.050f + dt) * (v->speed_mm_s - v->approach_mm_s);
+}
+
 uint8_t vertical_sample(uint16_t distance, float cosine, float accel_g,
                         float dt, int16_t stick)
 {
     VerticalControl *v = &vertical;
     float mm, dv, alpha, measured, desired, up, down, error, step, out, gain;
+    float speed_change;
     if (distance < 40 || distance > 2000 || !(cosine >= 0.90f && cosine <= 1.01f))
         return 0;
     mm = distance * cosine;
     if (!v->good)
     {
         v->prev_mm = v->height_mm = mm;
+        v->motor_pwm = v->support_pwm = v->pwm;
+        v->approach_mm_s = v->accel_bias_g = 0.0f;
         v->speed_mm_s = 0.0f;
         dt = 0.024f;
     }
@@ -362,7 +385,9 @@ uint8_t vertical_sample(uint16_t distance, float cosine, float accel_g,
     dv = (accel_g >= 0.5f && accel_g <= 1.5f) ?
          clampf_v((accel_g - 1.0f) * 9810.0f, -2000.0f, 2000.0f) * dt : 0.0f;
     alpha = dt / (0.09f + dt);
-    v->speed_mm_s += alpha * (measured - v->speed_mm_s) + (1.0f - alpha) * 0.45f * dv;
+    speed_change = alpha * (measured - v->speed_mm_s) + (1.0f - alpha) * 0.45f * dv;
+    v->speed_mm_s += speed_change;
+    observe_landing(v, accel_g, dv, speed_change, dt);
     v->height_mm += dt / (0.045f + dt) * (mm - v->height_mm);
 
     if (v->good < 3) ++v->good;
@@ -375,13 +400,16 @@ uint8_t vertical_sample(uint16_t distance, float cosine, float accel_g,
     }
     if (v->phase != V_HOLD && v->phase != V_LAND) return 1;
 
-    // A bottom command, four consecutive low readings, low speed and
-    // no active braking boost (allow 4 PWM of noise) are required.
-    // Never cut power on a stall timer.
+    // Four consecutive low readings at low speed, already in the no-rise
+    // phase. While descending the measured support estimate may be higher
+    // than the learned hover after an early pull. Never use time alone.
     if (v->phase == V_LAND && stick < V_ABORT_STICK &&
         mm <= V_LAND_MM && v->height_mm <= V_LAND_MM &&
         v->speed_mm_s > -180.0f && v->speed_mm_s < 55.0f &&
-        v->pwm <= v->hover + v->integral + v->landing_bias - v->landing_trim + 4.0f)
+        v->soft_landing &&
+        (v->pwm <= v->hover + v->integral + v->landing_bias - v->landing_trim + 4.0f ||
+         (v->speed_mm_s < -15.0f && v->pwm <= v->support_pwm + 4.0f &&
+          v->pwm <= v->hover + V_LAND_BIAS_MAX + 4.0f)))
     {
         if (++v->near_count >= 4)
         {
@@ -448,28 +476,40 @@ uint8_t vertical_sample(uint16_t distance, float cosine, float accel_g,
     return 1;
 }
 
-// Keep range and speed feedback active down to the existing flare gate.
-// Positive error means sinking too fast. Within the band keep collective
-// steady, leaving the individual motor attitude corrections independent.
+// Enter on the first valid crossing by either range signal so the filter
+// lag cannot delay the no-rise rule. Require both above 260 mm to leave.
 static void landing_pwm(VerticalControl *v, float target, float dt)
 {
-    float error = v->command_mm_s - v->speed_mm_s;
-    // Require agreement on entry. A few mm of noise must not switch
-    // the slew limit back and forth near 200 mm.
-    if (v->valid_run && v->height_mm <= V_SOFT_MM && v->prev_mm <= V_SOFT_MM)
+    float slope, error = v->command_mm_s - v->speed_mm_s;
+    if (v->height_mm <= V_SOFT_MM || v->prev_mm <= V_SOFT_MM)
         v->soft_landing = 1;
-    else if (v->height_mm > V_SOFT_EXIT_MM && v->prev_mm > V_SOFT_EXIT_MM)
+    else if (v->valid_run && v->height_mm > V_SOFT_EXIT_MM && v->prev_mm > V_SOFT_EXIT_MM)
         v->soft_landing = 0;
+
     if (!v->soft_landing)
     {
+        // Only above 25 cm: avoid starting the glide with too little
+        // power to support the aircraft. Blend in the floor over 35-26 cm.
+        if (v->valid_run && v->height_mm < V_APPROACH_MM &&
+            v->support_pwm > v->hover - 30.0f && v->approach_mm_s < -40.0f)
+        {
+            float weight = clampf_v((V_APPROACH_MM - v->height_mm) /
+                                    (V_APPROACH_MM - V_SOFT_EXIT_MM), 0.0f, 1.0f);
+            float floor_pwm = v->support_pwm + V_SPEED_P *
+                clampf_v(-v->approach_mm_s - V_LAND_SLOW_MM_S, -45.0f, 120.0f);
+            target += weight * clampf_v(floor_pwm - target, 0.0f, 22.0f);
+            if (target > v->hover + V_MAX_CORRECTION) target = v->hover + V_MAX_CORRECTION;
+        }
         v->pwm = approach(v->pwm, target, 600.0f * dt);
         return;
     }
-    if (!v->valid_run) return;  // Hold through a rejected range frame.
-    if (error < -V_SOFT_SLOW_ERR && target < v->pwm)
-        v->pwm = approach(v->pwm, target, V_SOFT_FALL_PWM_S * dt);
-    else if (error > V_LAND_BRAKE_ERR && target > v->pwm)
-        v->pwm = approach(v->pwm, target, 600.0f * dt);
+
+    // Hold on a rejected frame, on pace or sinking too fast. An upward
+    // request from the speed loop must never raise collective in this phase.
+    if (!v->valid_run || error >= -V_SOFT_SLOW_ERR || target >= v->pwm) return;
+    slope = clampf_v((v->pwm - v->support_pwm + 3.0f) * 10.0f,
+                     V_SOFT_MIN_PWM_S, V_SOFT_FALL_PWM_S);
+    v->pwm = approach(v->pwm, target, slope * dt);
 }
 
 uint8_t vertical_step(int16_t stick, float dt)
