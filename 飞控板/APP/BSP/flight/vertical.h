@@ -13,7 +13,7 @@
 #define V_BRAKE_P           0.11f
 #define V_CAPTURE_FRAMES    3U
 #define V_LAND_MM          80.0f
-#define V_HEIGHT_P          1.6f
+#define V_HEIGHT_P          1.4f
 #define V_SPEED_P           0.080f
 #define V_SPEED_I           0.055f
 #define V_MAX_CORRECTION   80.0f
