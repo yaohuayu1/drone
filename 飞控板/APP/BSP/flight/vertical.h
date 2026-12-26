@@ -26,6 +26,13 @@
 // Bottom-stick landing only. Keep pilot-requested descent limits unchanged.
 #define V_LAND_FAST_MM_S  300.0f
 #define V_LAND_SLOW_MM_S   85.0f
+// Start tapering at ~738 mm. The final power rundown still needs V_LAND_MM.
+#define V_LAND_TAPER        0.45f
+#define V_SOFT_MM         200.0f
+#define V_SOFT_EXIT_MM    (V_SOFT_MM + 10.0f)
+#define V_SOFT_FALL_PWM_S  60.0f
+#define V_SOFT_SLOW_ERR    15.0f
+#define V_LAND_BRAKE_ERR   35.0f
 #define V_LAND_BIAS_MAX    24.0f
 #define V_TRIM_WINDOW_S     0.40f
 #define V_LAND_OVERSPEED   65.0f
@@ -47,7 +54,7 @@ typedef struct {
     uint16_t entry_stick;
     volatile uint8_t airborne;
     uint8_t good, elevated, calibrated, bottom_latched;
-    uint8_t stable, near_count, valid_run, settled;
+    uint8_t stable, near_count, valid_run, settled, soft_landing;
 } VerticalControl;
 
 extern VerticalControl vertical;

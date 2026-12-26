@@ -49,7 +49,7 @@ void vertical_release(void)
 {
     VerticalControl *v = &vertical;
     fix_height = 0;
-    v->stable = v->near_count = v->settled = 0;
+    v->stable = v->near_count = v->settled = v->soft_landing = 0;
     v->landing_bias = 0.0f;
     reset_landing_window(v);
     v->landing_trim = 0.0f;
@@ -224,7 +224,7 @@ static void observe_hold_pwm(VerticalControl *v)
 
 static float landing_limit(float mm)
 {
-    return clampf_v(V_LAND_SLOW_MM_S + 0.85f * (mm - V_TRIM_ZONE_MM),
+    return clampf_v(V_LAND_SLOW_MM_S + V_LAND_TAPER * (mm - V_TRIM_ZONE_MM),
                     V_LAND_SLOW_MM_S, V_LAND_FAST_MM_S);
 }
 
@@ -246,7 +246,7 @@ static void trim_landing(VerticalControl *v, float dt)
         return;
     }
     // Undo ground compensation first, then recover underestimated hover.
-    if (excess > 35.0f || (!near_floor && v->landing_trim > 0.0f))
+    if (excess > V_LAND_BRAKE_ERR || (!near_floor && v->landing_trim > 0.0f))
     {
         reset_landing_window(v);
         if (v->landing_trim > 0.0f)
@@ -334,7 +334,7 @@ static void begin_landing(VerticalControl *v, float dt)
         v->correction = clampf_v(v->pwm - v->hover, -V_MAX_CORRECTION, v->correction);
     v->rundown_s = 0.0f;
     v->target_mm = v->height_mm;
-    v->stable = v->near_count = 0;
+    v->stable = v->near_count = v->soft_landing = 0;
     v->phase = V_LAND;
 }
 
@@ -385,6 +385,7 @@ uint8_t vertical_sample(uint16_t distance, float cosine, float accel_g,
     {
         if (++v->near_count >= 4)
         {
+            v->soft_landing = 0;
             v->phase = V_FLARE;
             fix_height = 0;
             return 1;
@@ -447,6 +448,30 @@ uint8_t vertical_sample(uint16_t distance, float cosine, float accel_g,
     return 1;
 }
 
+// Keep range and speed feedback active down to the existing flare gate.
+// Positive error means sinking too fast. Within the band keep collective
+// steady, leaving the individual motor attitude corrections independent.
+static void landing_pwm(VerticalControl *v, float target, float dt)
+{
+    float error = v->command_mm_s - v->speed_mm_s;
+    // Require agreement on entry. A few mm of noise must not switch
+    // the slew limit back and forth near 200 mm.
+    if (v->valid_run && v->height_mm <= V_SOFT_MM && v->prev_mm <= V_SOFT_MM)
+        v->soft_landing = 1;
+    else if (v->height_mm > V_SOFT_EXIT_MM && v->prev_mm > V_SOFT_EXIT_MM)
+        v->soft_landing = 0;
+    if (!v->soft_landing)
+    {
+        v->pwm = approach(v->pwm, target, 600.0f * dt);
+        return;
+    }
+    if (!v->valid_run) return;  // Hold through a rejected range frame.
+    if (error < -V_SOFT_SLOW_ERR && target < v->pwm)
+        v->pwm = approach(v->pwm, target, V_SOFT_FALL_PWM_S * dt);
+    else if (error > V_LAND_BRAKE_ERR && target > v->pwm)
+        v->pwm = approach(v->pwm, target, 600.0f * dt);
+}
+
 uint8_t vertical_step(int16_t stick, float dt)
 {
     VerticalControl *v = &vertical;
@@ -486,7 +511,11 @@ uint8_t vertical_step(int16_t stick, float dt)
         vertical_release();
     if (v->phase == V_HOLD || v->phase == V_LAND)
     {
-        v->pwm = approach(v->pwm, v->hover + v->correction, 600.0f * dt);
+        target = v->hover + v->correction;
+        if (v->phase == V_LAND)
+            landing_pwm(v, target, dt);
+        else
+            v->pwm = approach(v->pwm, target, 600.0f * dt);
         return 0;
     }
     if (v->phase == V_FLARE || v->phase == V_RETURN)
