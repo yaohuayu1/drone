@@ -31,9 +31,10 @@
 #define V_APPROACH_MM     350.0f
 #define V_SOFT_MM         250.0f
 #define V_SOFT_EXIT_MM    (V_SOFT_MM + 10.0f)
-// Once inside V_SOFT_MM the collective can only hold or ramp down.
+// Continuous collective reduction from 25 cm to the confirmed final rundown.
 #define V_SOFT_FALL_PWM_S  60.0f
-#define V_SOFT_MIN_PWM_S    5.0f
+#define V_SOFT_MIN_PWM_S    1.0f
+#define V_SOFT_RESERVE_PWM (V_SOFT_MIN_PWM_S * (V_SOFT_MM - V_LAND_MM) / V_LAND_SLOW_MM_S)
 #define V_SOFT_SLOW_ERR    15.0f
 #define V_LAND_BRAKE_ERR   35.0f
 #define V_LAND_BIAS_MAX    24.0f

@@ -480,7 +480,7 @@ uint8_t vertical_sample(uint16_t distance, float cosine, float accel_g,
 // lag cannot delay the no-rise rule. Require both above 260 mm to leave.
 static void landing_pwm(VerticalControl *v, float target, float dt)
 {
-    float slope, error = v->command_mm_s - v->speed_mm_s;
+    float slope, lower, error = v->command_mm_s - v->speed_mm_s;
     if (v->height_mm <= V_SOFT_MM || v->prev_mm <= V_SOFT_MM)
         v->soft_landing = 1;
     else if (v->valid_run && v->height_mm > V_SOFT_EXIT_MM && v->prev_mm > V_SOFT_EXIT_MM)
@@ -495,7 +495,8 @@ static void landing_pwm(VerticalControl *v, float target, float dt)
         {
             float weight = clampf_v((V_APPROACH_MM - v->height_mm) /
                                     (V_APPROACH_MM - V_SOFT_EXIT_MM), 0.0f, 1.0f);
-            float floor_pwm = v->support_pwm + V_SPEED_P *
+            // Allow for the minimum reduction over the remaining 25 to 8 cm.
+            float floor_pwm = v->support_pwm + V_SOFT_RESERVE_PWM + V_SPEED_P *
                 clampf_v(-v->approach_mm_s - V_LAND_SLOW_MM_S, -45.0f, 120.0f);
             target += weight * clampf_v(floor_pwm - target, 0.0f, 22.0f);
             if (target > v->hover + V_MAX_CORRECTION) target = v->hover + V_MAX_CORRECTION;
@@ -504,12 +505,18 @@ static void landing_pwm(VerticalControl *v, float target, float dt)
         return;
     }
 
-    // Hold on a rejected frame, on pace or sinking too fast. An upward
-    // request from the speed loop must never raise collective in this phase.
-    if (!v->valid_run || error >= -V_SOFT_SLOW_ERR || target >= v->pwm) return;
-    slope = clampf_v((v->pwm - v->support_pwm + 3.0f) * 10.0f,
-                     V_SOFT_MIN_PWM_S, V_SOFT_FALL_PWM_S);
-    v->pwm = approach(v->pwm, target, slope * dt);
+    // Keep reducing even at or above the desired descent speed, or on a
+    // missed frame. Only a slow descent can call for a steeper ramp.
+    slope = V_SOFT_MIN_PWM_S;
+    if (v->valid_run && error < -V_SOFT_SLOW_ERR)
+        slope = clampf_v((v->pwm - v->support_pwm + 2.0f) * 10.0f,
+                         V_SOFT_MIN_PWM_S, V_SOFT_FALL_PWM_S);
+
+    // A stuck range above 80 mm must not run the motors down to zero.
+    // Respect the existing landing correction limit without ever adding power.
+    lower = v->hover - V_MAX_CORRECTION - V_TRIM_MAX;
+    if (v->pwm > lower)
+        v->pwm = approach(v->pwm, lower, slope * dt);
 }
 
 uint8_t vertical_step(int16_t stick, float dt)
