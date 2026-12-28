@@ -10,7 +10,7 @@
 #define V_CEILING_MM     1700.0f
 #define V_CAPTURE_MIN_MM  220.0f
 #define V_NEUTRAL_BAND     20.0f
-#define V_BRAKE_P           0.11f
+#define V_BRAKE_P           0.12f
 #define V_CAPTURE_FRAMES    3U
 #define V_LAND_MM          80.0f
 #define V_HEIGHT_P          1.4f
