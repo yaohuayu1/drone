@@ -38,7 +38,7 @@
 │   │   └── main.c
 │   ├── Drives/             ST HAL、SYSTEM（delay/sys/uart）
 │   ├── frameWork/          ADC、DMA、GPIO、SPI、drive/drive_port
-│   └── Project/MDK_ARM/    Keil 工程（Smart Charge.uvprojx）
+│   └── Project/MDK_ARM/    Keil 工程（Drone_Remote.uvprojx）
 ├── 飞控板/
 │   ├── APP/
 │   │   ├── BSP/            IP53505、LED、MPU6050、Motor、Si24R1、fix_height(VL53L1X)、flight
@@ -47,7 +47,7 @@
 │   │   └── main.c
 │   ├── Drives/             ST HAL、SYSTEM（delay/sys/uart）
 │   ├── frameWork/          GPIO、I2C、IMU、PID、SPI、TIM、filter、drive/drive_port
-│   └── Project/MDK_ARM/    Keil 工程（Smart Charge.uvprojx）
+│   └── Project/MDK_ARM/    Keil 工程（Drone_FlightCtrl.uvprojx）
 ├── 09-平稳飞行与回退.md
 ├── 辅助升降-使用与回退.md
 ├── .gitignore
@@ -56,7 +56,7 @@
 
 说明：
 
-- 两个 Keil 工程文件同名（`Smart Charge.uvprojx`），分别在 `遥控器/Project/MDK_ARM/` 和 `飞控板/Project/MDK_ARM/` 下，注意区分。
+- 两端 Keil 工程分别命名为 `Drone_Remote.uvprojx`（遥控器）和 `Drone_FlightCtrl.uvprojx`（飞控板），分别在 `遥控器/Project/MDK_ARM/` 和 `飞控板/Project/MDK_ARM/` 下，编译输出也分别对应 `Drone_Remote.axf` / `Drone_FlightCtrl.axf`。
 - `OutPut/`、`Objects/`、`Listings/`、`*.o`、`*.axf`、`*.uvguix.*` 等 Keil 编译产物和界面布局文件已写入 `.gitignore`，不会上传。
 - 根目录下的 `充电管理/`、`灯控任务/`、`电机驱动/`、`通讯任务/` 是早期开发时的本地完整工程快照，已被 `.gitignore` 忽略；它们对应的内容已按开发顺序整理成 Git 标签 `v0.1` ~ `v0.4`。
 
@@ -70,8 +70,8 @@
 编译步骤：
 
 1. 用 Keil 分别打开两个工程：
-   - `遥控器/Project/MDK_ARM/Smart Charge.uvprojx`
-   - `飞控板/Project/MDK_ARM/Smart Charge.uvprojx`
+   - `遥控器/Project/MDK_ARM/Drone_Remote.uvprojx`
+   - `飞控板/Project/MDK_ARM/Drone_FlightCtrl.uvprojx`
 2. 两个工程各自执行 **Rebuild all target files**（全量重新编译）。
 3. 分别烧录两端固件。飞控板上电时保持水平静止，等待串口输出 `MPU6050 calibrated, ready for arming` 后再操作。
 4. 切换 Git 分支或修改头文件宏之后，两端都要重新全量编译，不要直接复用旧的 `OutPut` 产物。
